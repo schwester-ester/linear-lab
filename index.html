@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc">
+  <title>Linear Lab · Interactive Linear Algebra</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#change-of-basis" aria-label="Linear Lab home">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7.5 24.5V8.5m0 16h17m-17 0 15-15m-6 0h6v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span><strong>Linear Lab</strong><small>Interactive linear algebra</small></span>
+      </a>
+      <div class="nav-label">SECTIONS</div>
+      <nav id="sections" aria-label="Sections"></nav>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <button type="button" class="menu-button icon-button" id="menu-button" aria-label="Toggle section menu" aria-expanded="false" aria-controls="sidebar"></button>
+        <div class="breadcrumb" id="breadcrumb"></div>
+        <div class="progress">
+          <div class="progress-label"><span>Challenge progress</span><strong id="progress-count">0 / 7</strong></div>
+          <div class="progress-track" id="progress-track" role="progressbar" aria-label="Completed challenges" aria-valuemin="0" aria-valuemax="7" aria-valuenow="0"><span></span></div>
+        </div>
+      </header>
+      <main id="lesson"></main>
+      <noscript>This applet requires JavaScript for its interactive plots and challenges.</noscript>
+    </div>
+  </div>
+</body>
+</html>
