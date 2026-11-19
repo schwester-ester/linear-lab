@@ -51,8 +51,9 @@ function svd(a) {
 const eigenPresets = [[[1.15, .45], [.45, 1.15]], [[1, .8], [0, 1]], rotation(Math.PI / 3)];
 const powerPresets = [diagonal(.82, .47), diagonal(1.13, .57), diagonal(-.87, .51)];
 const flowPresets = [[[0, -1], [1, 0]], [[0, .55], [0, 0]], diagonal(-.65, -.35)];
+const defaultBasis = [[1.25, -.55], [.35, 1.1]];
 const defaultMatrices = () => ({
-  a: [[1.2, .7], [.3, .8]], vBasis: [[1.25, -.55], [.35, 1.1]], uBasis: [[1, -.25], [.25, 1]],
+  a: [[1.2, .7], [.3, .8]], vBasis: defaultBasis, uBasis: defaultBasis,
   eigen: eigenPresets[0], step: powerPresets[0], generator: flowPresets[0],
   jordan: [[.82, .5], [0, .82]], svd: [[1.35, .55], [.65, 1.1]],
   polynomial: [[1, .75], [.3, .65]], area: [[1.45, .55], [.25, 1.15]],
@@ -62,7 +63,7 @@ const defaultMatrices = () => ({
 });
 const defaults = () => ({
   matrices: defaultMatrices(), v: [1.25, 1], mode: 0, n: 4, t: 1.6, azimuth: 32, example: 0,
-  angle: 0, basisScale: 1, basisX: 20, basisY: 25, basisZ: 32, showStandardLattice: false,
+  angle: 0, basisScale: 1, basisX: 20, basisY: 25, basisZ: 32, showStandardLattice: false, linkBases: true,
 });
 const near = (a, b, tolerance = 1e-8) => Math.abs(a - b) <= tolerance;
 const matrixNear = (a, b, tolerance) => a.every((row, i) => row.every((n, j) => near(n, b[i][j], tolerance)));
@@ -116,7 +117,7 @@ const sections = [
   {
     id: "change-of-basis", title: "Change of Basis",
     intro: "The same map can have different matrices when its input and output use different coordinates. Drag the column vectors to compare the two routes and see why UA = BV.",
-    lab: "A commutative diagram", diagram: "general", draw: drawDiagram,
+    lab: "Changing the coordinates of a linear transformation", diagram: "general", draw: drawDiagram,
     question: "Suppose A and the output change-of-coordinates matrix U are both the 2 × 2 identity matrix. Find a 2 × 2 matrix B that leaves the first standard basis vector e₁ = (1, 0) unchanged. In the diagram, BV = UA. Your B must give an input change-of-coordinates matrix V with positive determinant (so it preserves orientation) and V ≠ I. Enter only B.",
     answer: a => det(a) > 0 && near(a[0][0], 1) && near(a[1][0], 0) && !matrixNear(a, identity),
     kind: "matrix",
@@ -567,6 +568,14 @@ function subscript(n) {
 
 const editorPresets = { eigen: eigenPresets, step: powerPresets, generator: flowPresets };
 
+function setMatrix(key, value) {
+  state.matrices[key] = value;
+  if (state.linkBases && (key === "uBasis" || key === "vBasis")) {
+    state.matrices.uBasis = value;
+    state.matrices.vBasis = value;
+  }
+}
+
 function editEntry(key, i, j, value) {
   const m = state.matrices;
   const replace = a => a.map((row, r) => row.map((n, c) => r === i && c === j ? value : n));
@@ -586,7 +595,7 @@ function editEntry(key, i, j, value) {
     state.mode = presets.length;
     state.customized = true;
   } else {
-    m[key] = replace(m[key]);
+    setMatrix(key, replace(m[key]));
   }
 }
 
@@ -783,16 +792,21 @@ function plotMarkup(panel, name, title, small = false) {
     </svg></div>`;
 }
 
+const horizontalDiagramArrow = '<svg viewBox="0 0 54 16" aria-hidden="true"><path d="M2 8h49m-7-6 7 6-7 6"/></svg>';
+const verticalDiagramArrow = '<svg viewBox="0 0 16 46" aria-hidden="true"><path d="M8 2v41m-6-7 6 7 6-7"/></svg>';
+
 function panelPlots(panel) {
   if (panel.diagram) {
     const general = panel.diagram === "general";
     const diagramLabels = ["Standard input", "Standard output", general ? "Input in new coordinates" : "Your basis V",
       general ? "Output on the V lattice" : "Images on the V lattice"];
-    return `<div class="diagram">${diagramNames.map((name, i) => plotMarkup(panel, name, diagramLabels[i], true)).join("")}
-      <span class="diagram-arrow horizontal top" aria-label="A takes standard input to standard output"><b>A</b><span aria-hidden="true">→</span></span>
-      <span class="diagram-arrow horizontal bottom" aria-label="B takes input in the new coordinates to output in the new coordinates"><b>B</b><span aria-hidden="true">→</span></span>
-      <span class="diagram-arrow vertical left" aria-label="${general ? "V changes input coordinates" : "V takes basis coordinates to standard input"}"><b>V</b><span aria-hidden="true">${general ? "↓" : "↑"}</span></span>
-      <span class="diagram-arrow vertical right" aria-label="${general ? "U changes output coordinates" : "V takes basis coordinates to standard output"}"><b>${general ? "U" : "V"}</b><span aria-hidden="true">${general ? "↓" : "↑"}</span></span>
+    const horizontalArrow = general ? horizontalDiagramArrow : '<span aria-hidden="true">→</span>';
+    const verticalArrow = general ? verticalDiagramArrow : '<span aria-hidden="true">↑</span>';
+    return `<div class="diagram${general ? " diagram-general" : ""}">${diagramNames.map((name, i) => plotMarkup(panel, name, diagramLabels[i], true)).join("")}
+      <span class="diagram-arrow horizontal top" aria-label="A takes standard input to standard output"><b>A</b>${horizontalArrow}</span>
+      <span class="diagram-arrow horizontal bottom" aria-label="B takes input in the new coordinates to output in the new coordinates"><b>B</b>${horizontalArrow}</span>
+      <span class="diagram-arrow vertical left" aria-label="${general ? "V changes input coordinates" : "V takes basis coordinates to standard input"}"><b>V</b>${verticalArrow}</span>
+      <span class="diagram-arrow vertical right" aria-label="${general ? "U changes output coordinates" : "V takes basis coordinates to standard output"}"><b>${general ? "U" : "V"}</b>${verticalArrow}</span>
     </div>`;
   }
   if (panel.id === "area") return `<div class="paired-plots">${plotMarkup(panel, "domain", "Standard lattice", true)}
@@ -812,6 +826,8 @@ function panelMarkup(panel, reset = false) {
       <div class="plot-side">
         ${panelPlots(panel)}
         ${panel.diagram === "general" ? `<div class="diagram-controls">
+          <label class="diagram-toggle"><input type="checkbox" data-control="linkBases"
+            ${state.linkBases ? "checked" : ""}> Keep U = V</label>
           <label class="diagram-toggle"><input type="checkbox" data-control="showStandardLattice"
             ${state.showStandardLattice ? "checked" : ""}> Show standard lattice</label>
         </div>` : ""}
@@ -875,7 +891,7 @@ function moveHandle(key, point, plot) {
   const limited = point.map((n, i) => Number(Math.max(-bounds[i], Math.min(bounds[i], n)).toPrecision(10)));
   if (column === undefined) state[which] = limited;
   else if (which === "mapped") m.a = withColumn(m.a, Number(column), apply(inverse(m.uBasis), limited));
-  else m[which] = withColumn(m[which], Number(column), limited);
+  else setMatrix(which, withColumn(m[which], Number(column), limited));
   paint(key, plot);
 }
 
@@ -941,6 +957,7 @@ function bindControls() {
     const editor = target.dataset.matrix;
     if (range && target.type === "checkbox") {
       state[range] = target.checked;
+      if (range === "linkBases" && target.checked) setMatrix("vBasis", state.matrices.vBasis);
       paint();
     } else if (range) {
       state[range] = Number(target.value);
@@ -964,8 +981,9 @@ function bindControls() {
   main.querySelector("#reset").addEventListener("click", () => {
     delete state.customized;
     Object.assign(state, defaults());
-    const latticeToggle = main.querySelector('[data-control="showStandardLattice"]');
-    if (latticeToggle) latticeToggle.checked = state.showStandardLattice;
+    for (const checkbox of main.querySelectorAll('input[type="checkbox"][data-control]')) {
+      checkbox.checked = state[checkbox.dataset.control];
+    }
     for (const panel of activePanels) {
       const root = main.querySelector(`[data-panel="${panel.id}"]`);
       const controls = root.querySelector(".controls");

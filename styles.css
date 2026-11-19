@@ -176,7 +176,12 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
 .diagram-arrow.left { grid-area: 2 / 1; }
 .diagram-arrow.right { grid-area: 2 / 3; }
 .diagram-arrow.horizontal { flex-direction: column; }
-.diagram-controls { display: flex; flex-wrap: wrap; padding: 7px 16px; background: #f5f7fe; }
+.diagram-general { grid-template-columns: minmax(0, 1fr) 66px minmax(0, 1fr); grid-template-rows: auto 56px auto; }
+.diagram-general .diagram-arrow { gap: 4px; font-size: 19px; }
+.diagram-general .diagram-arrow svg { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.diagram-general .diagram-arrow.horizontal svg { width: 54px; }
+.diagram-general .diagram-arrow.vertical svg { height: 42px; }
+.diagram-controls { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 7px 16px; background: #f5f7fe; }
 .diagram-toggle { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; }
 .diagram-toggle input { margin: 0; accent-color: var(--blue); cursor: pointer; }
 .plot .eigen-halo { stroke: #4b8cff; stroke-width: 10; opacity: .55; filter: blur(5px); }
@@ -213,6 +218,10 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
   .diagram { grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); grid-template-rows: auto 26px auto; }
   .paired-plots, .diagram { padding: 6px; }
   .diagram-arrow span { font-size: 15px; }
+  .diagram-general { grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1fr); grid-template-rows: auto 44px auto; }
+  .diagram-general .diagram-arrow { font-size: 15px; }
+  .diagram-general .diagram-arrow.horizontal svg { width: 32px; }
+  .diagram-general .diagram-arrow.vertical svg { height: 34px; }
   .eigen-answer-grid { grid-template-columns: 1fr; }
 }
 
