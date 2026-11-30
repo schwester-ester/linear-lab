@@ -324,6 +324,7 @@ const sections = [
       };
     },
   },
+  decompositionLesson.section,
 ];
 
 const diagramNames = ["standard", "standard-image", "new-input", "new-image"];
@@ -1216,7 +1217,8 @@ function route() {
   document.title = `${section.title} · Linear Lab`;
   document.querySelector("#breadcrumb").innerHTML = `<span>Sections</span>${icon("right")}<strong>${section.title}</strong>`;
 
-  const panels = section.id === "cayley-hamilton" ? [areaPanel, volumePanel, section] :
+  const reference = section === decompositionLesson.section;
+  const panels = reference ? [] : section.id === "cayley-hamilton" ? [areaPanel, volumePanel, section] :
     section.id === "change-of-basis" ? [section, orthogonalPanel, orthogonal3DPanel] : [section];
   const exercise = section.kind === "eigen-examples";
   activePanels = exercise ? [...panels, eigenExercise] : panels;
@@ -1226,7 +1228,8 @@ function route() {
       <h1 tabindex="-1">${section.title}</h1>
       <p>${section.intro}</p>
     </div>
-    <div class="lesson-panels">${panels.map((panel, i) => panelMarkup(panel, i === 0)).join("")}</div>
+    ${reference ? decompositionLesson.markup() :
+      `<div class="lesson-panels">${panels.map((panel, i) => panelMarkup(panel, i === 0)).join("")}</div>`}
     <section class="card challenge" aria-labelledby="challenge-title">
       <div class="challenge-header">
         <div class="heading-group"><span class="heading-icon">${icon("challenge")}</span><h2 id="challenge-title">Challenge question</h2></div>
@@ -1248,10 +1251,15 @@ function route() {
     </section>
     <footer class="lesson-footer">${adjacent(sections[index - 1], true)}${adjacent(sections[index + 1], false)}</footer>`;
 
-  bindPlots();
-  bindControls();
   bindChallenge();
-  paint();
+  if (reference) {
+    main.onclick = main.oninput = null;
+    decompositionLesson.bind(main);
+  } else {
+    bindPlots();
+    bindControls();
+    paint();
+  }
 }
 
 document.querySelector("#sections").addEventListener("click", event => {
