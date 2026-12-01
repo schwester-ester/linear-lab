@@ -46,15 +46,17 @@ const decompositionLesson = (() => {
         [p[k], p[pivot]] = [p[pivot], p[k]];
         [u[k], u[pivot]] = [u[pivot], u[k]];
         for (let i = 0; i < k; i++) [l[k][i], l[pivot][i]] = [l[pivot][i], l[k][i]];
-        record(`Swap rows ${pivot + 1} and ${k + 1}`, u, [k, j]);
+        record(`Swap rows ${pivot + 1} and ${k + 1}`, u, l, [k, pivot], [k, j]);
       }
       pivots.push(j);
       for (let i = k + 1; i < m; i++) {
-        l[i][k] = u[i][j] / u[k][j];
-        for (let h = j + 1; h < n; h++) u[i][h] -= l[i][k] * u[k][h];
+        const multiplier = u[i][j] / u[k][j];
+        if (!multiplier) continue;
+        l[i][k] = multiplier;
+        for (let h = j + 1; h < n; h++) u[i][h] -= multiplier * u[k][h];
         u[i][j] = 0;
+        record(`Row ${i + 1} − (${number(multiplier)}) × row ${k + 1}`, clean(u, threshold), l, [k, i], [k, j], [i, k]);
       }
-      if (k + 1 < m) record(`Clear entries below the leading entry in column ${j + 1}`, clean(u, threshold), [k, j]);
     }
     return { p, l, u: clean(u, threshold), pivots };
   }
@@ -151,7 +153,7 @@ const decompositionLesson = (() => {
     return { u: transpose(left), s, vt: right, sigma };
   }
 
-  function tableMatrix(label, symbol, a, { kind = "", edit = "", symbolic = false, highlight = [] } = {}) {
+  function tableMatrix(label, symbol, a, { kind = "", edit = "", symbolic = false, highlight = [], rows = [], multiplier } = {}) {
     const threshold = symbolic ? 0 : 1e-12 * magnitude(a);
     const show = value => symbolic ? value : number(!edit && Math.abs(value) <= threshold ? 0 : value);
     const cells = a.flatMap((row, i) => row.map((value, j) => {
@@ -165,7 +167,9 @@ const decompositionLesson = (() => {
         diagonal: i !== j ? "structural-zero" : "diagonal-cell",
       }[kind] || "";
       const marked = highlight.some(([row, column]) => i === row && j === column);
-      return `<span class="${cellKind}${marked ? " decomp-highlight" : ""}" ${edit ? 'data-symmetric-entry' : ""}>${show(value)}</span>`;
+      const classes = [cellKind, rows.includes(i) && "decomp-active-row", marked && "decomp-highlight",
+        i === multiplier?.[0] && j === multiplier[1] && "decomp-multiplier"].filter(Boolean).join(" ");
+      return `<span class="${classes}" ${edit ? 'data-symmetric-entry' : ""}>${show(value)}</span>`;
     })).join("");
     const accessible = edit ? `role="group" aria-label="Editable ${symbol}"` :
       `role="img" aria-label="Rows ${a.map(row => row.map(show).join(", ")).join("; ")}"`;
@@ -182,16 +186,33 @@ const decompositionLesson = (() => {
   </tbody></table>`;
   const rankTable = (rows, intro = "") => (intro ? `<p>${intro}</p>` : "") + formulaTable(rows);
   const application = (given, goal, body) => `<p class="decomp-goal"><strong>Given ${given}. Goal: ${goal}</strong></p>${body}`;
-  const arrow = `<svg class="decomp-flow-arrow" viewBox="0 0 36 27" aria-hidden="true">
-    <path d="M2 20h8q5 0 6-6l.2-1.5q.8-5.5 6.3-5.5H33m-6-5 6 5-6 5"/>
+  const wave = "M2 13.5C7 13.5 7 8 12 8S16 13.5 19 13.5S23 19 27 19S31 13.5 35 13.5H37m-5-4.5 5 4.5-5 4.5";
+  const arrow = `<svg class="decomp-flow-arrow" viewBox="0 0 39 27" aria-hidden="true">
+    <path d="${wave}"/>
   </svg>`;
 
   function chart(steps) {
-    return `<ol class="decomp-chart" aria-label="Worked steps">
+    return `<ol class="decomp-chart" aria-label="Worked steps" tabindex="0">
       ${steps.map(([caption, content], i) => `<li>${i ? arrow : ""}
         <div class="decomp-chart-node"><div class="decomp-chart-content">${content}</div><span>${caption}</span></div>
       </li>`).join("")}
     </ol>`;
+  }
+
+  function luChart(a, stages) {
+    const split = `<svg class="decomp-lu-split" viewBox="0 0 39 180" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M2 90h5q8 0 8-15V57q0-12 12-12h9m-5-5 5 5-5 5"/>
+      <path d="M2 90h5q8 0 8 15v18q0 12 12 12h9m-5-5 5 5-5 5"/>
+    </svg>`;
+    return `<div class="decomp-chart-scroll" role="region" aria-label="LU worked steps" tabindex="0">
+      <ol class="decomp-lu-chart">
+        <li class="decomp-lu-source">${tableMatrix("", "A", a)}<span>Start with A</span></li>
+        ${stages.map(({ caption, upper, lower }, i) => `<li class="decomp-lu-stage">
+          ${i === 0 ? split : `<div class="decomp-lu-links">${arrow}${arrow}</div>`}
+          <div class="decomp-lu-lanes">${upper}${lower}<span>${caption}</span></div>
+        </li>`).join("")}
+      </ol>
+    </div>`;
   }
 
   const basisMatrix = (label, symbol, vectors) => vectors.length ?
@@ -200,9 +221,17 @@ const decompositionLesson = (() => {
       <p class="decomp-empty">No basis vectors</p></div>`;
 
   function luOutput(a, mode) {
-    const steps = [["Start with A", tableMatrix("", "A", a)]];
-    const { p, l, u, pivots } = lu(a, (caption, matrix, mark) => {
-      if (mode === "factors") steps.push([caption, tableMatrix("", "U", matrix, { highlight: [mark] })]);
+    const stages = [{
+      caption: "Start with U = A and L = I",
+      upper: tableMatrix("", "U", a),
+      lower: tableMatrix("", "L", eye(a.length)),
+    }];
+    const { p, l, u, pivots } = lu(a, (caption, upper, lower, rows, pivot, multiplier) => {
+      if (mode === "factors") stages.push({
+        caption,
+        upper: tableMatrix("", "U", upper, { rows, highlight: [pivot] }),
+        lower: tableMatrix("", "L", lower, { kind: "lower", rows, multiplier }),
+      });
     });
     const lead = tableMatrix("", "P", p);
     const factors = [tableMatrix("", "L", l, { kind: "lower" }), tableMatrix("", "U", u, { kind: "upper" })];
@@ -210,8 +239,9 @@ const decompositionLesson = (() => {
     const columns = pivots.map(j => j + 1).join(", ") || "none";
     if (mode === "spaces") {
       const e = triangularSolve(l, p, true);
-      steps.push([`Pivot columns: ${columns}`, tableMatrix("", "U", u, { highlight: pivots.map((j, i) => [i, j]) })],
-        ["Rows paired with zero rows of U", tableMatrix("", "E=L^{-1}P", e)]);
+      const steps = [["Start with A", tableMatrix("", "A", a)],
+        [`Pivot columns: ${columns}`, tableMatrix("", "U", u, { highlight: pivots.map((j, i) => [i, j]) })],
+        ["Rows paired with zero rows of U", tableMatrix("", "E=L^{-1}P", e)]];
       const bases = flow(
         basisMatrix("Column space", "C", pivots.map(j => vectorColumn(a, j))),
         basisMatrix("Row space", "R_0", u.slice(0, r)),
@@ -219,14 +249,20 @@ const decompositionLesson = (() => {
         basisMatrix("Left null space", "N_{\\mathrm{left}}", e.slice(r)));
       return { lead, factors, steps: chart(steps) + detail("Basis vectors are shown as columns.") + bases };
     }
-    steps.push([`Finish with U. Rank: ${r}`, tableMatrix("", "U", u, { highlight: pivots.map((j, i) => [i, j]) })]);
-    return { lead, factors, steps: chart(steps) };
+    stages.push({ caption: `Final factors · Rank ${r}`, upper: factors[1], lower: factors[0] });
+    const key = `<div class="decomp-row-key" aria-label="Matrix highlight key">
+      <span class="decomp-active-row">Rows used</span><span class="decomp-highlight">Pivot</span><span class="decomp-multiplier">Multiplier saved in L</span>
+    </div>`;
+    return { lead, factors, steps: key + luChart(a, stages) };
   }
 
   function qrOutput(a, mode, b) {
     const steps = [["Start with A", tableMatrix("", "A", a)]];
     const { q, r } = qr(a, (k, matrix) => {
-      if (mode === "factors") steps.push([`Clear below the diagonal in column ${k + 1}`, tableMatrix("", "R", matrix, { highlight: [[k, k]] })]);
+      if (mode === "factors") {
+        const rows = matrix.map((_, i) => i).slice(k);
+        steps.push([`Clear below the diagonal in column ${k + 1}`, tableMatrix("", "R", matrix, { rows, highlight: [[k, k]] })]);
+      }
     });
     const factors = [tableMatrix("", "Q", q), tableMatrix("", "R", r, { kind: "upper" })];
     const n = a[0].length;
@@ -235,11 +271,11 @@ const decompositionLesson = (() => {
       if (steps.length === 1) steps.push(["R is already zero", tableMatrix("", "R", r, { kind: "upper" })]);
       return { factors, steps: chart(steps) };
     }
+    const rhs = multiply(transpose(q), b || eye(n));
     if (rt.some((row, i) => Math.abs(row[i]) <= tolerance(a))) {
       steps.push(["A diagonal entry of R is zero", tableMatrix("", "R", r)]);
-      return { factors, steps: chart(steps) + detail("The columns are dependent. The bottom-up solve needs nonzero diagonal entries.") };
+      return { factors, practice: { r, rhs }, steps: chart(steps) + detail("The columns are dependent. The bottom-up solve needs nonzero diagonal entries.") };
     }
-    const rhs = multiply(transpose(q), b || eye(n));
     const x = triangularSolve(rt, rhs.slice(0, n));
     if (mode === "inv") {
       steps.push(["Use these columns on the right", tableMatrix("", "Q^{\\mathsf T}", rhs)],
@@ -253,7 +289,129 @@ const decompositionLesson = (() => {
           [`Error length: ${number(norm(residual.flat()))}`, tableMatrix("", "b-A\\hat x", residual)]);
       }
     }
-    return { factors, steps: chart(steps) };
+    return { factors, steps: chart(steps), practice: { r, rhs, solution: x.flat() } };
+  }
+
+  function qrPlayground(kind) {
+    const least = kind === "least";
+    const plot = (side, title) => `<figure><figcaption>${title}</figcaption>
+      <svg class="plot small-plot" data-qr-${side} viewBox="0 0 360 248" aria-label="${title}"></svg>
+    </figure>`;
+    return `<div class="decomp-qr-playground" data-qr-playground>
+      <p class="decomp-work-note">Drag ${m`x`}, or focus its tip and use the arrow keys.
+        ${least ? `Move ${m`Ax`} to the closest point to ${m`b`} on the shaded plane.` :
+          `Try to make ${m`Ax`} land on ${m`b`}.`}</p>
+      <div class="decomp-qr-plots">
+        ${plot("input", "Input space")}
+        ${plot("output", least ? "Output space in Q coordinates" : "Output space")}
+      </div>
+      <div class="decomp-qr-readout">
+        <span>${m`x`} = <strong data-qr-coordinates></strong></span>
+        <span>Residual length ${m`\lVert b-Ax\rVert`} = <strong data-qr-error></strong></span>
+        <strong role="status" data-qr-status></strong>
+      </div>
+    </div>`;
+  }
+
+  function paintQrPlayground(host, current, kind) {
+    const { x, a, b, practice } = current;
+    const { unit, solution, r, rhs } = practice;
+    const input = host.querySelector("[data-qr-input]");
+    const output = host.querySelector("[data-qr-output]");
+    const incoming = graph({ width: smallWidth, height: smallHeight, unit });
+    const least = kind === "least";
+    const outgoing = graph({ width: smallWidth, height: smallHeight, axes: !least });
+    const solved = solution && norm(x.map((value, i) => value - solution[i])) < 1e-10;
+    const image = apply(a, x);
+    const target = b.flat();
+    const residual = norm(image.map((value, i) => value - target[i]));
+    if (solved) incoming.highlightVector(x);
+    incoming.arrow(x, solved ? teal : blue, "x", "qr-x", "Trial vector x");
+    const focused = input.contains(document.activeElement);
+    input.innerHTML = incoming.render();
+    if (focused) input.querySelector("[data-handle]").focus({ preventScroll: true });
+
+    if (least) {
+      const { project } = orthographicView(42 * radians);
+      const rotatedTarget = rhs.flat();
+      const rotatedImage = apply(r, x);
+      const extentX = .65 + Math.max(1, Math.abs(rotatedTarget[0]), Math.abs(rotatedImage[0]));
+      const extentY = .65 + Math.max(1, Math.abs(rotatedTarget[1]), Math.abs(rotatedImage[1]));
+      const corners = [[-extentX, -extentY, 0], [extentX, -extentY, 0], [extentX, extentY, 0], [-extentX, extentY, 0]];
+      const plane = [...corners, corners[0]].map(project);
+      const tip = project(rotatedImage);
+      const goal = project(rotatedTarget);
+      outgoing.fit(solution ? [...plane, tip, goal] : [tip, goal], 54);
+      if (solution) {
+        outgoing.path(plane, "#cbd3f4", { fill: "#e8ecff" });
+        outgoing.path([[-extentX, 0, 0], [extentX, 0, 0]].map(project), "#bdc8ec");
+        outgoing.path([[0, -extentY, 0], [0, extentY, 0]].map(project), "#bdc8ec");
+        if (!solved) outgoing.point(project([rotatedTarget[0], rotatedTarget[1], 0]), violet, "closest point");
+      }
+      outgoing.path([tip, goal], "#a55712", { dashed: true });
+      outgoing.arrow(goal, teal, "b");
+      outgoing.arrow(tip, blue, solved ? "Ax̂" : "Ax", null, null, 3, 17);
+    } else {
+      outgoing.fit([image, target, [2, 2]]);
+      if (!solved) {
+        outgoing.path([image, target], "#a55712", { dashed: true });
+        outgoing.arrow(image, blue, "Ax", null, null, 3, 17);
+      }
+      outgoing.arrow(target, teal, solved ? "Ax = b" : "b");
+    }
+    output.innerHTML = outgoing.render();
+
+    host.querySelector("[data-qr-coordinates]").textContent = `(${x.map(fmt).join(", ")})`;
+    host.querySelector("[data-qr-error]").textContent = solved && !least ? "0" : fmt(residual);
+    const status = host.querySelector("[data-qr-status]");
+    const message = !solution ? "The columns are dependent. Edit A to try a matrix with independent columns." :
+      solved ? (least ? "Least-squares solution found" : "Solution found") : "";
+    if (status.textContent !== message) status.textContent = message;
+    host.querySelector("[data-qr-playground]").classList.toggle("is-solved", Boolean(solved));
+  }
+
+  function bindQrPlayground(host, getCurrent, kind) {
+    let drag;
+    function move(point, snapRadius = 7) {
+      const current = getCurrent();
+      const { unit, solution } = current.practice;
+      const limits = [(smallWidth / 2 - 25) / unit, (smallHeight / 2 - 20) / unit];
+      current.x = point.map((value, i) => Math.max(-limits[i], Math.min(limits[i], value)));
+      if (solution && norm(current.x.map((value, i) => value - solution[i])) * unit <= snapRadius) {
+        current.x = [...solution];
+      }
+      paintQrPlayground(host, current, kind);
+    }
+
+    host.addEventListener("pointerdown", event => {
+      if (!event.target.closest('[data-handle="qr-x"]') || event.button !== 0 || drag?.plot.isConnected) return;
+      const plot = event.target.closest("[data-qr-input]");
+      drag = { id: event.pointerId, plot };
+      event.target.focus({ preventScroll: true });
+      plot.setPointerCapture(event.pointerId);
+    });
+    host.addEventListener("pointermove", event => {
+      if (drag?.id !== event.pointerId) return;
+      const transform = drag.plot.getScreenCTM();
+      if (!transform) return;
+      const pointer = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
+      const { unit } = getCurrent().practice;
+      move([(pointer.x - smallWidth / 2) / unit, (smallHeight / 2 - pointer.y) / unit]);
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      host.addEventListener(type, event => {
+        if (drag?.id === event.pointerId) drag = null;
+      });
+    }
+    host.addEventListener("keydown", event => {
+      if (!event.target.matches('[data-handle="qr-x"]')) return;
+      const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+      if (!direction) return;
+      event.preventDefault();
+      const { x, practice: { unit } } = getCurrent();
+      const step = (event.shiftKey ? 17 : 3) / unit;
+      move(x.map((value, i) => value + direction[i] * step), 2.25);
+    });
   }
 
   function spectralOutput(a, mode) {
@@ -312,7 +470,7 @@ const decompositionLesson = (() => {
   const jordanDefaults = [[2, 2, -1], [2, -1], [2, 2], [2, 2, -1, -1], [2]];
 
   function jordanDiagram(j, blocks, groups) {
-    const size = 39;
+    const size = 46;
     const top = 12;
     const left = 12;
     const x = i => left + size * i;
@@ -321,34 +479,28 @@ const decompositionLesson = (() => {
       `<rect class="jordan-tone-${group}" x="${x(start)}" y="${y(start)}" width="${length * size}" height="${length * size}" rx="4"/>`).join("");
     const cells = j.flatMap((row, i) => row.map((value, k) => `<text x="${x(k + .5)}" y="${y(i + .5)}"
       class="jordan-entry${value === 0 ? " jordan-zero" : ""}">${number(value)}</text>`)).join("");
-    const labels = groups.map(({ value, index, blocks: members }, i) => {
-      const labelY = 24 + i * 55;
-      const guides = members.map(({ start, length }, k) => {
-        const target = x(start + length);
-        const middle = y(start + length - .18);
-        const elbow = x(4) + 11 + index * 6 + k * 4;
-        const bend = Math.min(6, Math.abs(middle - labelY) / 2);
-        const direction = Math.sign(middle - labelY);
-        const end = target + 3;
-        return `<path d="M215 ${labelY} H${elbow + bend}
-          Q${elbow} ${labelY} ${elbow} ${labelY + direction * bend}
-          V${middle - direction * bend} Q${elbow} ${middle} ${elbow - bend} ${middle}
-          H${end} m6 -4 -6 4 6 4"/>`;
-      }).join("");
-      const total = members.reduce((sum, block) => sum + block.length, 0);
-      return `<g class="jordan-guide jordan-tone-${index}">${guides}
-        <text x="220" y="${labelY + 3}">λ = ${number(value)}</text>
-        <text class="jordan-multiplicities" x="220" y="${labelY + 18}">alg. mult. = ${total}</text>
-        <text class="jordan-multiplicities" x="220" y="${labelY + 32}">geo. mult. = ${members.length}</text>
+    // Each block keeps its own horizontal lane, even when equal eigenvalues are interleaved.
+    const labels = blocks.map(block => {
+      const { value, index, blocks: members } = groups[block.group];
+      const lane = y(block.start + block.length - .22);
+      const end = x(block.start + block.length) + 3;
+      const first = members[0] === block;
+      const count = members.reduce((sum, member) => sum + member.length, 0);
+      const path = `M246 ${lane}H${end}m7-4-7 4 7 4`;
+      return `<g class="jordan-guide jordan-tone-${index}"><path d="${path}"/>
+        <text x="254" y="${lane - (first ? 19 : 3)}">λ = ${number(value)}</text>
+        ${first ? `<text class="jordan-multiplicities" x="254" y="${lane - 5}">alg. mult. = ${count}</text>
+          <text class="jordan-multiplicities" x="254" y="${lane + 10}">geo. mult. = ${members.length}</text>` :
+          `<text class="jordan-multiplicities" x="254" y="${lane + 10}">same eigenvalue</text>`}
       </g>`;
     }).join("");
-    return `<svg class="jordan-block-diagram" viewBox="0 0 332 225" role="img"
+    return `<svg class="jordan-block-diagram" viewBox="0 0 367 226" role="img"
       aria-label="Jordan matrix with boxed blocks. ${groups.map(({ value, blocks }) =>
         `Eigenvalue ${number(value)}, block sizes ${blocks.map(block => block.length).join(", ")}, algebraic multiplicity ${blocks.reduce((sum, block) => sum + block.length, 0)}, geometric multiplicity ${blocks.length}.`).join(" ")}">
       ${boxes}
-      <path class="jordan-brackets" d="M9 12H4V168H9 M171 12h5v156h-5"/>
+      <path class="jordan-brackets" d="M9 12H4V196H9 M199 12h5v184h-5"/>
       ${cells}${labels}
-      <text class="jordan-caption" x="90" y="187">Jordan form J</text>
+      <text class="jordan-caption" x="104" y="217">Jordan form J</text>
     </svg>`;
   }
 
@@ -416,7 +568,7 @@ const decompositionLesson = (() => {
       applies: `Any real ${m`m\times n`} matrix, with row swaps.`,
       reason: chart([
         ["Zero in the first position", tableMatrix("", "A", [[0, 1], [1, 0]], { highlight: [[0, 0]] })],
-        ["Swap the rows", tableMatrix("", "PA", [[1, 0], [0, 1]], { highlight: [[0, 0]] })],
+        ["Swap the rows", tableMatrix("", "PA", [[1, 0], [0, 1]], { rows: [0, 1], highlight: [[0, 0]] })],
       ]) + detail(`Elimination would divide by the top-left zero. Swapping the rows puts a ${m`1`} there. If the remaining entries in a column are all zero, skip that column.`),
       rank: rankTable([
         [m`P`, `Move a nonzero entry of ${m`u`} to the top.`],
@@ -469,7 +621,7 @@ const decompositionLesson = (() => {
         ["solve", "Solve a system",
           application(`${m`A=QR`} with square, invertible ${m`A`}, and a vector ${m`b`}`, `Solve ${m`Ax=b`}.`,
             detail(`Compute ${m`c=Q^{\mathsf T}b`}. Solve ${m`Rx=c`} from the last row up. Substitute the entries of ${m`x`} you already know as you go.`)),
-          example(solveMatrix, qrOutput, "solve", { b: col([5, 10]) })],
+          example(solveMatrix, qrOutput, "solve", { b: col([5, 10]), playground: "system" })],
         ["inverse", "Find the inverse",
           application(`${m`A=QR`} with square, invertible ${m`A`}`, `Find ${m`A^{-1}`}.`,
             detail(`Solve ${m`RX=Q^{\mathsf T}`} one column at a time, starting at the bottom row. The answer is ${m`X=A^{-1}`}.`)),
@@ -477,7 +629,7 @@ const decompositionLesson = (() => {
         ["least-squares", "Least squares",
           application(`${m`A=QR`} with ${m`n`} independent columns, and a vector ${m`b`}`, `Minimize ${m`\lVert Ax-b\rVert`}.`,
             detail(`Let ${m`R_1`} be the first ${m`n`} rows of ${m`R`}. Split ${m`Q^{\mathsf T}b`} into its first ${m`n`} entries ${m`c_1`} and the rest ${m`c_2`}. Solve ${m`R_1\hat x=c_1`} from the last row up. The smallest error is ${m`\lVert c_2\rVert`}.`)),
-          example(leastSquaresMatrix, qrOutput, "least", { b: col([1, 2, 4]) })],
+          example(leastSquaresMatrix, qrOutput, "least", { b: col([3, 1, 5]), playground: "least" })],
       ],
     },
     {
@@ -646,7 +798,8 @@ const decompositionLesson = (() => {
 
   function markup() {
     return `<section class="card decomp-reference" aria-labelledby="decomp-title">
-      <div class="lab-header"><div class="heading-group"><span class="heading-icon">${icon("grid")}</span><h2 id="decomp-title">Decomposition cheat sheet</h2></div></div>
+      <div class="lab-header"><div class="heading-group"><span class="heading-icon">${icon("grid")}</span><h2 id="decomp-title">Decomposition cheat sheet</h2></div>
+        <button type="button" class="icon-button decomp-close-all" data-decomp-close-all ${expanded.size ? "" : "disabled"}>Close all</button></div>
       <table class="decomp-table" role="table" aria-labelledby="decomp-title">
         <thead role="rowgroup"><tr role="row">
           ${["Decomposition", "Applies to", `Rank one · ${m`A=uv^{\mathsf T}`}`, "Algorithm", "Applications"].map(label =>
@@ -673,6 +826,7 @@ const decompositionLesson = (() => {
       a: demo.a?.map(row => [...row]),
       b: demo.b?.map(row => [...row]),
       partition,
+      x: [.45, -.55],
       values: [...jordanDefaults[partition]],
     };
   }
@@ -691,6 +845,7 @@ const decompositionLesson = (() => {
     }
     host.innerHTML = `<div class="decomp-example-heading"><strong>Live example</strong>
       <button type="button" class="icon-button" data-decomp-reset>${icon("reset")} Reset</button></div>
+      ${demo.playground ? qrPlayground(demo.playground) : ""}
       <p class="decomp-work-note">${demo.jordan ? "Change the block sizes or eigenvalues to build a new example." :
         demo.kind === "symmetric" ? "Edit the diagonal and the upper-right entry. The two off-diagonal entries stay equal." :
         "Edit the entries. Decimals and fractions work."}</p>
@@ -705,7 +860,9 @@ const decompositionLesson = (() => {
       </div>
       ${inputs ? `<div class="decomp-inputs">${inputs}</div>` : ""}
       <p class="decomp-error" role="status" data-decomp-error></p>
-      <div class="decomp-result" data-decomp-result aria-label="Worked example"></div>`;
+      ${demo.playground ? `<details class="decomp-qr-calculation"><summary>Show QR calculation</summary>
+        <div class="decomp-result" data-decomp-result aria-label="Worked example"></div></details>` :
+        '<div class="decomp-result" data-decomp-result aria-label="Worked example"></div>'}`;
     renderOutput(host, demo, current);
   }
 
@@ -717,8 +874,10 @@ const decompositionLesson = (() => {
     if (matrix) matrix.innerHTML = output.matrix;
     host.querySelector("[data-decomp-factors]").innerHTML = output.factors.join("");
     host.querySelector("[data-decomp-result]").innerHTML = output.steps;
-    for (const scroller of host.querySelectorAll(".decomp-chart")) {
-      if (scroller.scrollWidth > scroller.clientWidth) scroller.tabIndex = 0;
+    if (demo.playground) {
+      const points = [[3, 3], current.x, output.practice.solution].filter(Boolean);
+      current.practice = { ...output.practice, unit: fitUnit(points, smallWidth, smallHeight) };
+      paintQrPlayground(host, current, demo.playground);
     }
   }
 
@@ -728,6 +887,8 @@ const decompositionLesson = (() => {
     let current = examples.get(id) || freshExample(demo);
     examples.set(id, current);
     renderExample(host, demo, current);
+
+    if (demo.playground) bindQrPlayground(host, () => current, demo.playground);
 
     const reset = (partition, focus) => {
       current = freshExample(demo, partition);
@@ -751,7 +912,7 @@ const decompositionLesson = (() => {
       field.setAttribute("aria-invalid", String(!valid));
       const invalid = host.querySelector('[aria-invalid="true"]');
       host.querySelector("[data-decomp-error]").textContent = invalid ? "Enter a number between −1000 and 1000." : "";
-      for (const selector of ["[data-decomp-lead]", "[data-decomp-matrix]", "[data-decomp-equals]", "[data-decomp-factors]", "[data-decomp-result]"]) {
+      for (const selector of ["[data-decomp-lead]", "[data-decomp-matrix]", "[data-decomp-equals]", "[data-decomp-factors]", "[data-decomp-result]", "[data-qr-playground]"]) {
         const result = host.querySelector(selector);
         if (result) result.hidden = Boolean(invalid);
       }
@@ -770,32 +931,34 @@ const decompositionLesson = (() => {
 
   function bind(main) {
     const table = main.querySelector(".decomp-table");
-    for (const example of table.querySelectorAll("[data-example]")) {
-      if (!example.closest("tr").hidden) mountExample(example);
-    }
-    table.addEventListener("click", event => {
-      const button = event.target.closest("[data-decomp-toggle]");
-      if (!button) return;
+    const closeAll = main.querySelector("[data-decomp-close-all]");
+    function setExpanded(button, open) {
       const id = button.dataset.decompToggle;
       const detail = document.getElementById(button.getAttribute("aria-controls"));
-      const row = detail.closest("tr");
-      const open = row.hidden;
-      if (open) {
-        const previous = row.closest("tbody").querySelector('[data-decomp-toggle][aria-expanded="true"]');
-        if (previous) {
-          const previousDetail = document.getElementById(previous.getAttribute("aria-controls"));
-          previousDetail.closest("tr").hidden = true;
-          previous.setAttribute("aria-expanded", "false");
-          expanded.delete(previous.dataset.decompToggle);
-        }
-      }
-      row.hidden = !open;
+      detail.closest("tr").hidden = !open;
       button.setAttribute("aria-expanded", String(open));
       if (open) {
         expanded.add(id);
         const host = detail.querySelector("[data-example]");
         if (host && !host.hasChildNodes()) mountExample(host);
       } else expanded.delete(id);
+      closeAll.disabled = !expanded.size;
+    }
+    for (const example of table.querySelectorAll("[data-example]")) {
+      if (!example.closest("tr").hidden) mountExample(example);
+    }
+    closeAll.addEventListener("click", () => {
+      for (const button of table.querySelectorAll('[data-decomp-toggle][aria-expanded="true"]')) setExpanded(button, false);
+    });
+    table.addEventListener("click", event => {
+      const button = event.target.closest("[data-decomp-toggle]");
+      if (!button) return;
+      const open = button.getAttribute("aria-expanded") === "false";
+      if (open) {
+        const previous = button.closest("tbody").querySelector('[data-decomp-toggle][aria-expanded="true"]');
+        if (previous) setExpanded(previous, false);
+      }
+      setExpanded(button, open);
     });
   }
 

@@ -680,6 +680,10 @@ function graph({ width = singleWidth, height = singleHeight, unit: lockedUnit, a
       parts.push(line(...ends, 'class="eigen-halo"'));
       parts.push(line(...ends, 'class="eigenline"'));
     },
+    highlightVector(p) {
+      parts.push(line([0, 0], p, 'class="eigen-halo"'));
+      parts.push(circle(p, 15, 'class="vector-tip-halo"'));
+    },
     arrow(p, color, text, key, name, weight = 3, labelOffset = -12) {
       const [x, y] = pixel(p);
       const [ox, oy] = pixel([0, 0]);
