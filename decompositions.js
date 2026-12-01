@@ -150,10 +150,10 @@ const decompositionLesson = (() => {
     const left = completeBasis(modes.slice(0, rank).map(({ av }) => normalize(av)), a.length);
     const right = modes.map(({ v }) => v);
     const s = a.map((row, i) => row.map((_, j) => i === j ? sigma[j] : 0));
-    return { u: transpose(left), s, vt: right, sigma };
+    return { u: transpose(left), s, vt: right, sigma, rank };
   }
 
-  function tableMatrix(label, symbol, a, { kind = "", edit = "", symbolic = false, highlight = [], rows = [], multiplier } = {}) {
+  function tableMatrix(label, symbol, a, { kind = "", edit = "", symbolic = false, highlight = [], rows = [], rowPrefix = Infinity, multiplier, cutoff } = {}) {
     const threshold = symbolic ? 0 : 1e-12 * magnitude(a);
     const show = value => symbolic ? value : number(!edit && Math.abs(value) <= threshold ? 0 : value);
     const cells = a.flatMap((row, i) => row.map((value, j) => {
@@ -167,8 +167,9 @@ const decompositionLesson = (() => {
         diagonal: i !== j ? "structural-zero" : "diagonal-cell",
       }[kind] || "";
       const marked = highlight.some(([row, column]) => i === row && j === column);
-      const classes = [cellKind, rows.includes(i) && "decomp-active-row", marked && "decomp-highlight",
-        i === multiplier?.[0] && j === multiplier[1] && "decomp-multiplier"].filter(Boolean).join(" ");
+      const classes = [cellKind, rows.includes(i) && j < rowPrefix && "decomp-active-row", marked && "decomp-highlight",
+        i === multiplier?.[0] && j === multiplier[1] && "decomp-multiplier",
+        cutoff === 0 && i === 0 && "decomp-cut-top", cutoff === i + 1 && "decomp-cut-after"].filter(Boolean).join(" ");
       return `<span class="${classes}" ${edit ? 'data-symmetric-entry' : ""}>${show(value)}</span>`;
     })).join("");
     const accessible = edit ? `role="group" aria-label="Editable ${symbol}"` :
@@ -186,9 +187,9 @@ const decompositionLesson = (() => {
   </tbody></table>`;
   const rankTable = (rows, intro = "") => (intro ? `<p>${intro}</p>` : "") + formulaTable(rows);
   const application = (given, goal, body) => `<p class="decomp-goal"><strong>Given ${given}. Goal: ${goal}</strong></p>${body}`;
-  const wave = "M2 13.5C7 13.5 7 8 12 8S16 13.5 19 13.5S23 19 27 19S31 13.5 35 13.5H37m-5-4.5 5 4.5-5 4.5";
+  const why = (condition, body) => `<p class="decomp-goal"><strong>What goes wrong if ${condition}?</strong></p>${body}`;
   const arrow = `<svg class="decomp-flow-arrow" viewBox="0 0 39 27" aria-hidden="true">
-    <path d="${wave}"/>
+    <path d="M2 13.5H37m-6-5 6 5-6 5"/>
   </svg>`;
 
   function chart(steps) {
@@ -201,8 +202,7 @@ const decompositionLesson = (() => {
 
   function luChart(a, stages) {
     const split = `<svg class="decomp-lu-split" viewBox="0 0 39 180" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M2 90h5q8 0 8-15V57q0-12 12-12h9m-5-5 5 5-5 5"/>
-      <path d="M2 90h5q8 0 8 15v18q0 12 12 12h9m-5-5 5 5-5 5"/>
+      <path d="M2 90H15M15 45V135M15 45H36m-5-5 5 5-5 5M15 135H36m-5-5 5 5-5 5"/>
     </svg>`;
     return `<div class="decomp-chart-scroll" role="region" aria-label="LU worked steps" tabindex="0">
       <ol class="decomp-lu-chart">
@@ -230,7 +230,9 @@ const decompositionLesson = (() => {
       if (mode === "factors") stages.push({
         caption,
         upper: tableMatrix("", "U", upper, { rows, highlight: [pivot] }),
-        lower: tableMatrix("", "L", lower, { kind: "lower", rows, multiplier }),
+        lower: tableMatrix("", "L", lower, {
+          kind: "lower", rows: multiplier ? [] : rows, rowPrefix: pivot[0], multiplier,
+        }),
       });
     });
     const lead = tableMatrix("", "P", p);
@@ -249,7 +251,7 @@ const decompositionLesson = (() => {
         basisMatrix("Left null space", "N_{\\mathrm{left}}", e.slice(r)));
       return { lead, factors, steps: chart(steps) + detail("Basis vectors are shown as columns.") + bases };
     }
-    stages.push({ caption: `Final factors · Rank ${r}`, upper: factors[1], lower: factors[0] });
+    stages.push({ caption: `Final factors. Rank ${r}`, upper: factors[1], lower: factors[0] });
     const key = `<div class="decomp-row-key" aria-label="Matrix highlight key">
       <span class="decomp-active-row">Rows used</span><span class="decomp-highlight">Pivot</span><span class="decomp-multiplier">Multiplier saved in L</span>
     </div>`;
@@ -292,7 +294,7 @@ const decompositionLesson = (() => {
     return { factors, steps: chart(steps), practice: { r, rhs, solution: x.flat() } };
   }
 
-  function qrPlayground(kind) {
+  function qrPlayground(kind, standardLattice) {
     const least = kind === "least";
     const plot = (side, title) => `<figure><figcaption>${title}</figcaption>
       <svg class="plot small-plot" data-qr-${side} viewBox="0 0 360 248" aria-label="${title}"></svg>
@@ -301,10 +303,14 @@ const decompositionLesson = (() => {
       <p class="decomp-work-note">Drag ${m`x`}, or focus its tip and use the arrow keys.
         ${least ? `Move ${m`Ax`} to the closest point to ${m`b`} on the shaded plane.` :
           `Try to make ${m`Ax`} land on ${m`b`}.`}</p>
-      <div class="decomp-qr-plots">
+      <div class="decomp-qr-plots${least ? "" : " with-map"}">
         ${plot("input", "Input space")}
+        ${least ? "" : `<div class="decomp-qr-map" aria-label="Multiply by A">${m`A`}${arrow}</div>`}
         ${plot("output", least ? "Output space in Q coordinates" : "Output space")}
       </div>
+      ${least ? "" : `<label class="decomp-lattice-toggle">
+        <input type="checkbox" data-qr-standard-lattice ${standardLattice ? "checked" : ""}> Show standard lattice in the output space
+      </label>`}
       <div class="decomp-qr-readout">
         <span>${m`x`} = <strong data-qr-coordinates></strong></span>
         <span>Residual length ${m`\lVert b-Ax\rVert`} = <strong data-qr-error></strong></span>
@@ -314,17 +320,19 @@ const decompositionLesson = (() => {
   }
 
   function paintQrPlayground(host, current, kind) {
+    const basisColors = [violet, "#a35b17"];
     const { x, a, b, practice } = current;
     const { unit, solution, r, rhs } = practice;
     const input = host.querySelector("[data-qr-input]");
     const output = host.querySelector("[data-qr-output]");
-    const incoming = graph({ width: smallWidth, height: smallHeight, unit });
     const least = kind === "least";
-    const outgoing = graph({ width: smallWidth, height: smallHeight, axes: !least });
+    const incoming = graph({ width: smallWidth, height: smallHeight, unit, gridDivisions: least ? 3.5 : 5 });
+    const outgoing = graph({ width: smallWidth, height: smallHeight, axes: !least, gridLines: current.standardLattice });
     const solved = solution && norm(x.map((value, i) => value - solution[i])) < 1e-10;
     const image = apply(a, x);
     const target = b.flat();
     const residual = norm(image.map((value, i) => value - target[i]));
+    if (!least) identity.forEach((basis, i) => incoming.arrow(basis, basisColors[i], "e" + subscript(i + 1), null, null, 2));
     if (solved) incoming.highlightVector(x);
     incoming.arrow(x, solved ? teal : blue, "x", "qr-x", "Trial vector x");
     const focused = input.contains(document.activeElement);
@@ -352,7 +360,10 @@ const decompositionLesson = (() => {
       outgoing.arrow(goal, teal, "b");
       outgoing.arrow(tip, blue, solved ? "Ax̂" : "Ax", null, null, 3, 17);
     } else {
-      outgoing.fit([image, target, [2, 2]]);
+      const images = transpose(a);
+      outgoing.fit([image, target, [2, 2], ...images]);
+      outgoing.lattice(a, true);
+      images.forEach((basis, i) => outgoing.arrow(basis, basisColors[i], "Ae" + subscript(i + 1), null, null, 2, i === 0 ? -12 : 17));
       if (!solved) {
         outgoing.path([image, target], "#a55712", { dashed: true });
         outgoing.arrow(image, blue, "Ax", null, null, 3, 17);
@@ -372,6 +383,12 @@ const decompositionLesson = (() => {
 
   function bindQrPlayground(host, getCurrent, kind) {
     let drag;
+    host.addEventListener("change", event => {
+      if (!event.target.matches("[data-qr-standard-lattice]")) return;
+      const current = getCurrent();
+      current.standardLattice = event.target.checked;
+      paintQrPlayground(host, current, kind);
+    });
     function move(point, snapRadius = 7) {
       const current = getCurrent();
       const { unit, solution } = current.practice;
@@ -432,13 +449,13 @@ const decompositionLesson = (() => {
     return { factors, steps: chart(steps) };
   }
 
-  function svdOutput(a, mode) {
+  function svdOutput(a, mode, requestedRank = 1) {
     let matrix = a;
     if (mode === "pca") {
       const means = transpose(a).map(column => column.reduce((sum, value) => sum + value, 0) / a.length);
       matrix = a.map(row => row.map((value, j) => value - means[j]));
     }
-    const { u, s, vt, sigma } = twoColumnSvd(matrix);
+    const { u, s, vt, sigma, rank } = twoColumnSvd(matrix);
     const factors = [tableMatrix("", "U", u), tableMatrix("", "\\Sigma", s, { kind: "diagonal" }), tableMatrix("", "V^{\\mathsf T}", vt)];
     const steps = [["Start with A", tableMatrix("", "A", a)]];
     if (mode === "pca") {
@@ -453,10 +470,13 @@ const decompositionLesson = (() => {
       return { matrix: tableMatrix("Centered data", "X", matrix), factors, steps: chart(steps) + detail(variance) };
     }
     if (mode === "approx") {
-      const kept = matrix.map((row, i) => row.map((_, j) => i === 0 && j === 0 ? sigma[0] : 0));
+      const k = Math.min(requestedRank, rank);
+      const kept = s.map((row, i) => i < k ? row : row.map(() => 0));
       const best = multiply(multiply(u, kept), vt);
-      steps.push(["Keep only the largest singular value", tableMatrix("", "\\Sigma_1", kept, { kind: "diagonal" })],
-        [`Error in either norm: ${number(sigma[1])}`, tableMatrix("", "A_1", best)]);
+      steps.push([`Keep ${k} singular value${k === 1 ? "" : "s"}`, tableMatrix("", `\\Sigma_{${k}}`, kept, { kind: "diagonal", cutoff: k })],
+        ["Closest matrix at this rank", tableMatrix("", `A_{${k}}`, best)]);
+      const errors = detail(`Spectral error: <strong>${number(sigma[k] || 0)}</strong>. Frobenius error: <strong>${number(norm(sigma.slice(k)))}</strong>.`);
+      return { factors, steps: chart(steps) + errors, cutoff: { k, rank } };
     } else {
       steps.push(["Multiply the transpose by A", tableMatrix("", "A^{\\mathsf T}A", multiply(transpose(a), a))],
         ["Find the eigenvectors", tableMatrix("", "V", transpose(vt))],
@@ -479,22 +499,45 @@ const decompositionLesson = (() => {
       `<rect class="jordan-tone-${group}" x="${x(start)}" y="${y(start)}" width="${length * size}" height="${length * size}" rx="4"/>`).join("");
     const cells = j.flatMap((row, i) => row.map((value, k) => `<text x="${x(k + .5)}" y="${y(i + .5)}"
       class="jordan-entry${value === 0 ? " jordan-zero" : ""}">${number(value)}</text>`)).join("");
-    // Each block keeps its own horizontal lane, even when equal eigenvalues are interleaved.
-    const labels = blocks.map(block => {
-      const { value, index, blocks: members } = groups[block.group];
-      const lane = y(block.start + block.length - .22);
-      const end = x(block.start + block.length) + 3;
-      const first = members[0] === block;
-      const count = members.reduce((sum, member) => sum + member.length, 0);
-      const path = `M246 ${lane}H${end}m7-4-7 4 7 4`;
-      return `<g class="jordan-guide jordan-tone-${index}"><path d="${path}"/>
-        <text x="254" y="${lane - (first ? 19 : 3)}">λ = ${number(value)}</text>
-        ${first ? `<text class="jordan-multiplicities" x="254" y="${lane - 5}">alg. mult. = ${count}</text>
-          <text class="jordan-multiplicities" x="254" y="${lane + 10}">geo. mult. = ${members.length}</text>` :
-          `<text class="jordan-multiplicities" x="254" y="${lane + 10}">same eigenvalue</text>`}
+    const labelX = 303;
+    const guides = groups.map(({ value, index, blocks: members }) => {
+      const lane = 20 + index * 50;
+      const branches = members.map(block => ({
+        y: y(block.start + block.length - .22),
+        tip: x(block.start + block.length) + 3,
+      }));
+      const stops = [lane, ...branches.map(branch => branch.y)];
+      return { value, index, lane, branches, x: 222 + index * 16,
+        top: Math.min(...stops), bottom: Math.max(...stops),
+        count: members.reduce((sum, member) => sum + member.length, 0) };
+    });
+
+    // Break horizontal strokes where they cross another group's vertical line.
+    function horizontal(from, to, lane, own) {
+      let start = from;
+      let path = "";
+      for (const guide of guides) {
+        if (guide !== own && guide.x > from && guide.x < to && lane > guide.top && lane < guide.bottom) {
+          path += `M${start} ${lane}H${guide.x - 4}`;
+          start = guide.x + 4;
+        }
+      }
+      return path + `M${start} ${lane}H${to}`;
+    }
+
+    const labels = guides.map(guide => {
+      const { index, lane, x, top, bottom, branches, value, count } = guide;
+      const trunk = `M${x} ${top}V${bottom}${horizontal(x, labelX - 6, lane, guide)}`;
+      const links = branches.map(({ y, tip }) =>
+        `<path class="jordan-branch" d="${horizontal(tip, x, y, guide)}M${tip + 7} ${y - 4}l-7 4 7 4"/>`).join("");
+      return `<g class="jordan-guide jordan-tone-${index}">
+        <path class="jordan-trunk" d="${trunk}"/>${links}
+        <text x="${labelX}" y="${lane + 4}">λ = ${number(value)}</text>
+        <text class="jordan-multiplicities" x="${labelX}" y="${lane + 19}">alg. mult. = ${count}</text>
+        <text class="jordan-multiplicities" x="${labelX}" y="${lane + 33}">geo. mult. = ${branches.length}</text>
       </g>`;
     }).join("");
-    return `<svg class="jordan-block-diagram" viewBox="0 0 367 226" role="img"
+    return `<svg class="jordan-block-diagram" viewBox="0 0 425 226" role="img"
       aria-label="Jordan matrix with boxed blocks. ${groups.map(({ value, blocks }) =>
         `Eigenvalue ${number(value)}, block sizes ${blocks.map(block => block.length).join(", ")}, algebraic multiplicity ${blocks.reduce((sum, block) => sum + block.length, 0)}, geometric multiplicity ${blocks.length}.`).join(" ")}">
       ${boxes}
@@ -566,10 +609,10 @@ const decompositionLesson = (() => {
       id: "lu", title: "LU decomposition", formula: m`PA=LU`,
       shape: `${m`P`} swaps rows. ${m`L`} has ones on the diagonal and zeros above it. ${m`U`} has zeros below the diagonal.`,
       applies: `Any real ${m`m\times n`} matrix, with row swaps.`,
-      reason: chart([
+      reason: why("we try elimination without swapping rows", chart([
         ["Zero in the first position", tableMatrix("", "A", [[0, 1], [1, 0]], { highlight: [[0, 0]] })],
         ["Swap the rows", tableMatrix("", "PA", [[1, 0], [0, 1]], { rows: [0, 1], highlight: [[0, 0]] })],
-      ]) + detail(`Elimination would divide by the top-left zero. Swapping the rows puts a ${m`1`} there. If the remaining entries in a column are all zero, skip that column.`),
+      ]) + detail(`Elimination would divide by the top-left zero. Swapping the rows puts a ${m`1`} there. If the remaining entries in a column are all zero, skip that column.`)),
       rank: rankTable([
         [m`P`, `Move a nonzero entry of ${m`u`} to the top.`],
         [m`L`, m`\left[\dfrac{Pu}{(Pu)_1},\,e_2,\ldots,e_m\right]`],
@@ -601,10 +644,10 @@ const decompositionLesson = (() => {
       id: "qr", title: "QR decomposition", formula: m`A=QR`,
       shape: `${m`Q`} is square with orthonormal columns. ${m`R`} has zeros below the diagonal.`,
       applies: `Any real matrix. The solve and inverse examples need independent columns.`,
-      reason: chart([
+      reason: why(`the columns of ${m`A`} are dependent`, chart([
         ["Three columns in two dimensions", tableMatrix("", "A", [[1, 0, 1], [0, 1, 1]])],
         ["A nonzero solution of Ax = 0", tableMatrix("", "x", col([1, 1, -1]))],
-      ]) + detail(`Here the third column is the sum of the first two. QR still exists, but a matrix with more columns than rows cannot have independent columns. Without independent columns, a solution of ${m`Ax=b`} cannot be unique. An inverse also requires a square matrix.`),
+      ]) + detail(`Here the third column is the sum of the first two. QR still exists, but a matrix with more columns than rows cannot have independent columns. Without independent columns, a solution of ${m`Ax=b`} cannot be unique. An inverse also requires a square matrix.`)),
       rank: rankTable([
         [m`Q`, `Start with ${m`q_1=\dfrac{u}{\lVert u\rVert}`}. Complete to an orthonormal basis.`],
         [m`R`, m`e_1\lVert u\rVert v^{\mathsf T}`],
@@ -636,10 +679,10 @@ const decompositionLesson = (() => {
       id: "spectral", title: "Spectral decomposition", formula: m`A=Q\Lambda Q^{\mathsf T}`,
       shape: `${m`Q`} has orthonormal eigenvectors as columns. ${m`\Lambda`} lists their eigenvalues on the diagonal.`,
       applies: "Real symmetric matrices.",
-      reason: chart([
+      reason: why(`${m`A`} is not symmetric`, chart([
         ["A matrix that is not symmetric", tableMatrix("", "A", [[1, 1], [0, 1]], { highlight: [[0, 1], [1, 0]] })],
         ["Only one independent eigenvector", tableMatrix("", String.raw`v\ (\lambda=1)`, col([1, 0]))],
-      ]) + detail(`Symmetry guarantees an orthonormal basis of eigenvectors. It is also necessary: taking the transpose of ${m`Q\Lambda Q^{\mathsf T}`} gives the same matrix.`),
+      ]) + detail(`Symmetry guarantees an orthonormal basis of eigenvectors. It is also necessary: taking the transpose of ${m`Q\Lambda Q^{\mathsf T}`} gives the same matrix.`)),
       rank: rankTable([
         [m`Q`, `Start with ${m`q_1=\dfrac{u}{\lVert u\rVert}`}. Complete to an orthonormal basis.`],
         [m`\Lambda`, m`\operatorname{diag}(v^{\mathsf T}u,0,\ldots,0)`],
@@ -670,10 +713,10 @@ const decompositionLesson = (() => {
       id: "jordan", title: "Jordan canonical form", formula: m`A=PJP^{-1}`,
       shape: `${m`J`} has square blocks with ${m`\lambda`} on the diagonal and ones just above it. The columns of ${m`P`} give the new basis.`,
       applies: "Any square matrix if complex entries are allowed. A real Jordan form needs all eigenvalues to be real.",
-      reason: chart([
+      reason: why(`${m`A`} has a nonreal eigenvalue and we want a real Jordan form`, chart([
         ["A real matrix", tableMatrix("", "A", [[0, -1], [1, 0]])],
         ["Its eigenvalues", mathLine(m`\lambda=i,\,-i`)],
-      ]) + detail(`The diagonal of ${m`J`} lists the eigenvalues of ${m`A`}. These two eigenvalues cannot go on a real diagonal.`),
+      ]) + detail(`The diagonal of ${m`J`} lists the eigenvalues of ${m`A`}. These two eigenvalues cannot go on a real diagonal.`)),
       rank: rankTable([
         [m`J`, `If ${m`\tau\ne 0`}, ${m`\operatorname{diag}(\tau,0,\ldots,0)`}.<br>If ${m`\tau=0`}, one block ${m`J_2(0)`} and zeros elsewhere.`],
         [m`P`, `If ${m`\tau\ne 0`}, start with ${m`u`} and add a basis of ${m`\ker(v^{\mathsf T})`}.<br>If ${m`\tau=0`}, start with ${m`u,x`}, where ${m`v^{\mathsf T}x=1`}. Complete with vectors from ${m`\ker(v^{\mathsf T})`}.`],
@@ -802,7 +845,7 @@ const decompositionLesson = (() => {
         <button type="button" class="icon-button decomp-close-all" data-decomp-close-all ${expanded.size ? "" : "disabled"}>Close all</button></div>
       <table class="decomp-table" role="table" aria-labelledby="decomp-title">
         <thead role="rowgroup"><tr role="row">
-          ${["Decomposition", "Applies to", `Rank one · ${m`A=uv^{\mathsf T}`}`, "Algorithm", "Applications"].map(label =>
+          ${["Decomposition", "Applies to", `Rank one (${m`A=uv^{\mathsf T}`})`, "Algorithm", "Applications"].map(label =>
             `<th scope="col" role="columnheader">${label}</th>`).join("")}
         </tr></thead>
         ${rows.map(row => `<tbody role="rowgroup"><tr class="decomp-summary-row" role="row">
@@ -826,6 +869,8 @@ const decompositionLesson = (() => {
       a: demo.a?.map(row => [...row]),
       b: demo.b?.map(row => [...row]),
       partition,
+      k: 1,
+      standardLattice: true,
       x: [.45, -.55],
       values: [...jordanDefaults[partition]],
     };
@@ -845,7 +890,7 @@ const decompositionLesson = (() => {
     }
     host.innerHTML = `<div class="decomp-example-heading"><strong>Live example</strong>
       <button type="button" class="icon-button" data-decomp-reset>${icon("reset")} Reset</button></div>
-      ${demo.playground ? qrPlayground(demo.playground) : ""}
+      ${demo.playground ? qrPlayground(demo.playground, current.standardLattice) : ""}
       <p class="decomp-work-note">${demo.jordan ? "Change the block sizes or eigenvalues to build a new example." :
         demo.kind === "symmetric" ? "Edit the diagonal and the upper-right entry. The two off-diagonal entries stay equal." :
         "Edit the entries. Decimals and fractions work."}</p>
@@ -860,6 +905,10 @@ const decompositionLesson = (() => {
       </div>
       ${inputs ? `<div class="decomp-inputs">${inputs}</div>` : ""}
       <p class="decomp-error" role="status" data-decomp-error></p>
+      ${demo.mode === "approx" ? `<label class="decomp-cut-control" data-decomp-cut-control>
+        <span>Singular values to keep, ${m`k`} = <output data-decomp-cut-value></output></span>
+        <input type="range" min="0" step="1" data-decomp-cut-slider>
+      </label>` : ""}
       ${demo.playground ? `<details class="decomp-qr-calculation"><summary>Show QR calculation</summary>
         <div class="decomp-result" data-decomp-result aria-label="Worked example"></div></details>` :
         '<div class="decomp-result" data-decomp-result aria-label="Worked example"></div>'}`;
@@ -868,12 +917,21 @@ const decompositionLesson = (() => {
 
   function renderOutput(host, demo, current) {
     const output = demo.jordan ? demo.output(current.values, demo.mode, partitions[current.partition]) :
-      demo.output(current.a, demo.mode, current.b);
+      demo.output(current.a, demo.mode, demo.mode === "approx" ? current.k : current.b);
     host.querySelector("[data-decomp-lead]").innerHTML = output.lead || "";
     const matrix = host.querySelector("[data-decomp-matrix]");
     if (matrix) matrix.innerHTML = output.matrix;
     host.querySelector("[data-decomp-factors]").innerHTML = output.factors.join("");
     host.querySelector("[data-decomp-result]").innerHTML = output.steps;
+    if (output.cutoff) {
+      const { k, rank } = output.cutoff;
+      current.k = k;
+      const slider = host.querySelector("[data-decomp-cut-slider]");
+      slider.max = rank;
+      slider.value = k;
+      slider.disabled = rank === 0;
+      host.querySelector("[data-decomp-cut-value]").value = k;
+    }
     if (demo.playground) {
       const points = [[3, 3], current.x, output.practice.solution].filter(Boolean);
       current.practice = { ...output.practice, unit: fitUnit(points, smallWidth, smallHeight) };
@@ -905,6 +963,11 @@ const decompositionLesson = (() => {
     });
     host.addEventListener("input", event => {
       const field = event.target;
+      if (field.matches("[data-decomp-cut-slider]")) {
+        current.k = field.valueAsNumber;
+        renderOutput(host, demo, current);
+        return;
+      }
       const { entry, i, j } = field.dataset;
       if (!entry) return;
       const value = inputNumber(field.value);
@@ -912,7 +975,7 @@ const decompositionLesson = (() => {
       field.setAttribute("aria-invalid", String(!valid));
       const invalid = host.querySelector('[aria-invalid="true"]');
       host.querySelector("[data-decomp-error]").textContent = invalid ? "Enter a number between −1000 and 1000." : "";
-      for (const selector of ["[data-decomp-lead]", "[data-decomp-matrix]", "[data-decomp-equals]", "[data-decomp-factors]", "[data-decomp-result]", "[data-qr-playground]"]) {
+      for (const selector of ["[data-decomp-lead]", "[data-decomp-matrix]", "[data-decomp-equals]", "[data-decomp-factors]", "[data-decomp-result]", "[data-qr-playground]", "[data-decomp-cut-control]"]) {
         const result = host.querySelector(selector);
         if (result) result.hidden = Boolean(invalid);
       }

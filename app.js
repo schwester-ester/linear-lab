@@ -619,7 +619,7 @@ const equation = (label, content) => `<div class="matrix-card accent"><div class
 const note = (content, warning = false) => `<p class="inspector-note${warning ? " warning" : ""}">${content}</p>`;
 
 
-function graph({ width = singleWidth, height = singleHeight, unit: lockedUnit, axes = true, gridLines = true } = {}) {
+function graph({ width = singleWidth, height = singleHeight, unit: lockedUnit, axes = true, gridLines = true, gridDivisions = 3.5 } = {}) {
   const parts = [];
   let unit = lockedUnit ?? 46;
   let viewCenter = [0, 0];
@@ -644,7 +644,7 @@ function graph({ width = singleWidth, height = singleHeight, unit: lockedUnit, a
     const items = [];
     const xExtent = width / (2 * unit);
     const yExtent = height / (2 * unit);
-    const rawStep = yExtent / 3.5;
+    const rawStep = yExtent / gridDivisions;
     const base = 10 ** Math.floor(Math.log10(rawStep));
     const step = rawStep <= 1 ? 1 : [1, 2, 5, 10].find(n => n * base >= rawStep) * base;
     for (let i = -Math.floor(xExtent / step); i <= Math.floor(xExtent / step); i++) {
@@ -704,12 +704,27 @@ function graph({ width = singleWidth, height = singleHeight, unit: lockedUnit, a
       const factor = Math.hypot(width, height) / (unit * Math.max(.01, Math.hypot(...p)));
       parts.push(line(p.map(x => -factor * x), p.map(x => factor * x), `stroke="${color}" opacity=".55" stroke-width="1.5" stroke-dasharray="5 5"`));
     },
-    lattice(matrix) {
+    lattice(matrix, coverView = false) {
       const reach = Math.max(16, Math.hypot(width, height) / (unit * Math.max(.01, ...matrix.flat().map(Math.abs))));
+      const style = i => `stroke="${i === 0 ? "#818aea" : "#b5bdf1"}" stroke-width="${i === 0 ? 1.25 : 1}" opacity="${i === 0 ? .52 : .48}"`;
+      if (coverView && invertible(matrix)) {
+        const inverseMatrix = inverse(matrix);
+        const corners = [-1, 1].flatMap(x => [-1, 1].map(y =>
+          apply(inverseMatrix, [viewCenter[0] + x * width / (2 * unit), viewCenter[1] + y * height / (2 * unit)])));
+        const [xLimit, yLimit] = transpose(corners).map(entries => Math.ceil(Math.max(...entries.map(Math.abs))));
+        const xStep = Math.max(1, Math.ceil(xLimit / 40));
+        const yStep = Math.max(1, Math.ceil(yLimit / 40));
+        for (let x = -Math.floor(xLimit / xStep) * xStep; x <= xLimit; x += xStep) {
+          parts.push(line(apply(matrix, [x, -yLimit]), apply(matrix, [x, yLimit]), style(x)));
+        }
+        for (let y = -Math.floor(yLimit / yStep) * yStep; y <= yLimit; y += yStep) {
+          parts.push(line(apply(matrix, [-xLimit, y]), apply(matrix, [xLimit, y]), style(y)));
+        }
+        return;
+      }
       for (let i = -16; i <= 16; i++) {
-        const style = `stroke="${i === 0 ? "#818aea" : "#b5bdf1"}" stroke-width="${i === 0 ? 1.25 : 1}" opacity="${i === 0 ? .52 : .48}"`;
-        parts.push(line(apply(matrix, [i, -reach]), apply(matrix, [i, reach]), style));
-        parts.push(line(apply(matrix, [-reach, i]), apply(matrix, [reach, i]), style));
+        parts.push(line(apply(matrix, [i, -reach]), apply(matrix, [i, reach]), style(i)));
+        parts.push(line(apply(matrix, [-reach, i]), apply(matrix, [reach, i]), style(i)));
       }
     },
     path(points, color, { dashed = false, dots = false, fill = "none" } = {}) {
