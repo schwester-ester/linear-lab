@@ -861,13 +861,16 @@ const decompositionLesson = (() => {
   const topicButton = (id, title) => `<button type="button" class="decomp-toggle"
     data-decomp-toggle="${id}" aria-controls="decomp-${id}" aria-expanded="${expanded.has(id)}">${title}${icon("right")}</button>`;
 
+  const exampleDisclosure = id => `<details class="maps-disclosure decomp-live-details"><summary>Live example</summary>
+    <div class="decomp-example" data-example="${id}"></div></details>`;
+
   function detailsRow(id) {
     const [title, content, demo] = topics.get(id);
     return `<tr class="decomp-detail-row" ${expanded.has(id) ? "" : "hidden"} role="row">
       <td colspan="5" role="cell"><section class="decomp-detail" id="decomp-${id}" aria-labelledby="heading-${id}">
         <h3 id="heading-${id}">${title}</h3>
         ${content}
-        ${demo ? `<div class="decomp-example" data-example="${id}"></div>` : ""}
+        ${demo ? exampleDisclosure(id) : ""}
       </section></td></tr>`;
   }
 
@@ -920,7 +923,7 @@ const decompositionLesson = (() => {
     } else if (hasSeparateInput) {
       inputs = tableMatrix("Raw data", "A", current.a, { edit: "a" });
     }
-    host.innerHTML = `<div class="decomp-example-heading"><strong>Live example</strong>
+    host.innerHTML = `<div class="decomp-example-heading">
       <button type="button" class="icon-button" data-decomp-reset>${icon("reset")} Reset</button></div>
       ${demo.playground ? qrPlayground(demo.playground, current.standardLattice) : ""}
       <p class="decomp-work-note">${demo.jordan ? "Change the block sizes or eigenvalues to build a new example." :
@@ -1023,6 +1026,13 @@ const decompositionLesson = (() => {
     });
   }
 
+  function bindExampleDisclosure(host, demo) {
+    const disclosure = host.parentElement;
+    disclosure.addEventListener("toggle", () => {
+      if (disclosure.open && !host.hasChildNodes()) mountExample(host, demo);
+    });
+  }
+
   function bind(main) {
     const table = main.querySelector(".decomp-table");
     const closeAll = main.querySelector("[data-decomp-close-all]");
@@ -1031,15 +1041,16 @@ const decompositionLesson = (() => {
       const detail = document.getElementById(button.getAttribute("aria-controls"));
       detail.closest("tr").hidden = !open;
       button.setAttribute("aria-expanded", String(open));
-      if (open) {
-        expanded.add(id);
-        const host = detail.querySelector("[data-example]");
-        if (host && !host.hasChildNodes()) mountExample(host);
-      } else expanded.delete(id);
+      if (open) expanded.add(id);
+      else {
+        expanded.delete(id);
+        const disclosure = detail.querySelector(".decomp-live-details");
+        if (disclosure) disclosure.open = false;
+      }
       closeAll.disabled = !expanded.size;
     }
     for (const example of table.querySelectorAll("[data-example]")) {
-      if (!example.closest("tr").hidden) mountExample(example);
+      bindExampleDisclosure(example);
     }
     closeAll.addEventListener("click", () => {
       for (const button of table.querySelectorAll('[data-decomp-toggle][aria-expanded="true"]')) setExpanded(button, false);
@@ -1059,7 +1070,7 @@ const decompositionLesson = (() => {
   function subspaceMethods() {
     const [, luInstructions] = topics.get("lu-spaces");
     return `<details class="maps-disclosure"><summary>LU decomposition</summary>
-      ${luInstructions}<div class="decomp-example" data-example="subspaces-lu"></div></details>
+      ${luInstructions}${exampleDisclosure("subspaces-lu")}</details>
       <details class="maps-disclosure"><summary>Singular value decomposition (SVD)</summary>
         ${detail(`In the full SVD ${m`A=U\\Sigma V^{\\mathsf T}`}, let ${m`r`} be the number of positive singular values. Read the bases from the columns of ${m`U`} and ${m`V`}.`)}
         ${formulaTable([
@@ -1068,12 +1079,12 @@ const decompositionLesson = (() => {
           ["Null space", `Remaining columns of ${m`V`}`],
           ["Left null space", `Remaining columns of ${m`U`}`],
         ])}
-        <div class="decomp-example" data-example="subspaces-svd"></div></details>`;
+        ${exampleDisclosure("subspaces-svd")}</details>`;
   }
 
   function bindSubspaceMethods(root, matrix) {
-    mountExample(root.querySelector('[data-example="subspaces-lu"]'), example(matrix, luOutput, "spaces"));
-    mountExample(root.querySelector('[data-example="subspaces-svd"]'), example(matrix, svdOutput, "spaces"));
+    bindExampleDisclosure(root.querySelector('[data-example="subspaces-lu"]'), example(matrix, luOutput, "spaces"));
+    bindExampleDisclosure(root.querySelector('[data-example="subspaces-svd"]'), example(matrix, svdOutput, "spaces"));
   }
 
   return { section, markup, bind, subspaceMethods, bindSubspaceMethods, rank: a => lu(a).pivots.length };

@@ -22,6 +22,18 @@ const linearMapLessons = (() => {
     <svg class="plot small-plot" viewBox="0 0 360 248" role="group" aria-label="${title}" data-map-plot="${key}"></svg></figure>`;
   const classification = (injective, surjective) => injective && surjective ? "Bijective" : injective ? "Injective only" : surjective ? "Surjective only" : "Neither";
 
+  const carousel = content => `<div class="maps-carousel">
+    <button type="button" class="icon-button" data-carousel-step="-1" aria-label="Previous example">${icon("left")}</button>
+    <div class="maps-carousel-content">${content}</div>
+    <button type="button" class="icon-button" data-carousel-step="1" aria-label="Next example">${icon("right")}</button>
+  </div>`;
+
+  function bindCarousel(root, count, getIndex, select) {
+    root.querySelectorAll("[data-carousel-step]").forEach(button => button.addEventListener("click", () => {
+      select((getIndex() + Number(button.dataset.carouselStep) + count) % count);
+    }));
+  }
+
   const finiteCases = [
     { targets: 6, arrows: [1, 0, 3, 5, 2] },
     { targets: 4, arrows: [1, 0, 1, 3, 2] },
@@ -38,14 +50,11 @@ const linearMapLessons = (() => {
   function finitePanel() {
     return card("finite-maps", "Classify finite maps and build inverses", `
       <p>Injective means no two inputs share an output. Surjective means every point in the codomain is hit. Select both for a bijection.</p>
-      <div class="maps-controls">
-        ${label("Example", `<select data-finite-case>${finiteCases.map((_, i) => `<option value="${i}" ${i === finiteIndex ? "selected" : ""}>Map ${i + 1}</option>`).join("")}</select>`)}
-      </div>
-      <svg class="finite-map" viewBox="0 0 470 264" role="group" aria-label="Finite function diagram" data-finite-map></svg>
-      <form class="maps-classify" data-classify><fieldset><legend>Which properties does this map have?</legend>
+      <p class="maps-example-number" data-example-number aria-live="polite"></p>
+      ${carousel('<svg class="finite-map" viewBox="0 0 470 264" role="group" aria-label="Finite function diagram" data-finite-map></svg>')}
+      <fieldset class="maps-classify"><legend>Which properties does this map have?</legend>
         ${["Injective", "Surjective", "Neither"].map((name, i) => `<label><input type="checkbox" data-property="${i}"> ${name}</label>`).join("")}
-        <button type="submit" class="primary">Check classification</button>
-      </fieldset></form>
+      </fieldset>
       <p class="maps-status" role="status" data-classification></p>
       <div class="maps-inverse" data-inverse hidden>
         <p data-inverse-instructions></p>
@@ -106,38 +115,35 @@ const linearMapLessons = (() => {
       if (focus) svg.querySelector(`[data-side="${focus.side}"][data-node="${focus.node}"]`)?.focus();
       root.querySelector("[data-inverse-count]").textContent = `${inverse.filter(i => i >= 0).length} of ${targets} codomain points assigned.`;
     }
-    function show(message) {
+    function show() {
       const [injective, surjective] = properties();
       checks.forEach((checkbox, i) => { checkbox.checked = current().choices[i]; });
+      const expected = [injective, surjective, !injective && !surjective];
+      current().correct = current().choices.every((value, i) => value === expected[i]);
+      root.querySelector("[data-example-number]").textContent = `Example ${finiteIndex + 1} of ${finiteCases.length}`;
       inversePanel.hidden = !canDraw();
       const equation = injective && surjective ? m`g\circ f=\operatorname{id}` + " and " + m`f\circ g=\operatorname{id}` :
         injective ? m`g\circ f=\operatorname{id}_{\mathrm{domain}}` : m`f\circ g=\operatorname{id}_{\mathrm{codomain}}`;
       const type = injective && surjective ? "an inverse on both sides" : injective ? "a left inverse" : "a right inverse";
-      root.querySelector("[data-inverse-instructions]").innerHTML = `Build <strong>${type}</strong> ${m`g`}. Drag each codomain dot to a domain dot, or select the two dots with Enter or Space. Check ${equation}.`;
-      classificationStatus.textContent = message || (current().correct ?
-        (canDraw() ? `Correct. ${classification(injective, surjective)}.` : "Correct. Neither property holds, so there is no left or right inverse.") : "");
-      inverseStatus.textContent = "";
+      root.querySelector("[data-inverse-instructions]").innerHTML = `Click and drag to construct <strong>${type}</strong> ${m`g`}. Start at a codomain dot and drop it on a domain dot. You can also select the two dots with Enter or Space. Check ${equation}.`;
+      classificationStatus.textContent = current().correct ?
+        (canDraw() ? `Correct. ${classification(injective, surjective)}.` : "Correct. Neither property holds, so there is no left or right inverse.") :
+        current().choices.some(Boolean) ? "Look again for shared outputs and codomain points without an incoming arrow." : "";
+      classificationStatus.classList.toggle("maps-correct", current().correct);
+      checkInverse(false);
       draw();
     }
     function assign(i, focus) {
       if (selected === null) return;
       current().inverse[selected] = i;
       selected = null;
-      inverseStatus.textContent = "";
+      checkInverse(false);
       draw(focus);
     }
-    root.querySelector("[data-finite-case]").addEventListener("change", event => {
-      finiteIndex = Number(event.target.value);
+    bindCarousel(root, finiteCases.length, () => finiteIndex, index => {
+      finiteIndex = index;
       selected = null;
       show();
-    });
-    root.querySelector("[data-classify]").addEventListener("submit", event => {
-      event.preventDefault();
-      const [injective, surjective] = properties();
-      const correct = current().choices.every((value, i) => value === [injective, surjective, !injective && !surjective][i]);
-      current().correct = correct;
-      selected = null;
-      show(correct ? "" : "Try again. Look for shared outputs and for codomain points without an incoming arrow.");
     });
     checks.forEach((checkbox, i) => checkbox.addEventListener("change", () => {
       const next = current().choices;
@@ -146,19 +152,22 @@ const linearMapLessons = (() => {
         if (i === 2) next[0] = next[1] = false;
         else next[2] = false;
       }
-      current().correct = false;
       selected = null;
       show();
     }));
-    root.querySelector("[data-check-inverse]").addEventListener("click", () => {
+    function checkInverse(showErrors) {
       const { inverse } = current();
       const { arrows } = example();
       const [left, right] = properties();
-      if (inverse.includes(-1)) inverseStatus.textContent = "Assign one arrow to every codomain point.";
-      else if (left && arrows.some((j, i) => inverse[j] !== i)) inverseStatus.textContent = "For a left inverse, follow f then g. Each domain point must return to itself.";
-      else if (right && inverse.some((i, j) => arrows[i] !== j)) inverseStatus.textContent = "For a right inverse, follow g then f. Each codomain point must return to itself.";
-      else inverseStatus.textContent = "Correct. Your inverse returns every point to itself in the required composition.";
-    });
+      let error = "";
+      if (inverse.includes(-1)) error = "Assign one arrow to every codomain point.";
+      else if (left && arrows.some((j, i) => inverse[j] !== i)) error = "For a left inverse, follow f then g. Each domain point must return to itself.";
+      else if (right && inverse.some((i, j) => arrows[i] !== j)) error = "For a right inverse, follow g then f. Each codomain point must return to itself.";
+      inverseStatus.classList.toggle("maps-correct", !error);
+      inverseStatus.textContent = error ? (showErrors ? error : "") :
+        "Correct. Your inverse returns every point to itself in the required composition.";
+    }
+    root.querySelector("[data-check-inverse]").addEventListener("click", () => checkInverse(true));
     root.querySelector("[data-clear-inverse]").addEventListener("click", () => {
       current().inverse.fill(-1);
       selected = null;
@@ -211,13 +220,13 @@ const linearMapLessons = (() => {
   }
 
   const mapCases = [
-    ["Injective only (2 → 3)", [[1, 0], [0, 1], [.6, .7]]],
-    ["Surjective only (3 → 2)", [[1, .2, .6], [.2, 1, .7]]],
-    ["Bijective (2 → 2)", [[1.4, .4], [-.4, 1.1]]],
-    ["Neither (2 → 2)", [[1, 2], [.5, 1]]],
+    [[1, 0], [0, 1], [.6, .7]],
+    [[1, .2, .6], [.2, 1, .7]],
+    [[1.4, .4], [-.4, 1.1]],
+    [[1, 2], [.5, 1]],
   ];
   let linearIndex = 0;
-  const linearMatrices = mapCases.map(([, a]) => a.map(row => [...row]));
+  const linearStates = mapCases.map(a => ({ n: a[0].length, rows: a.length, matrix: a.map(row => [...row]) }));
   const viewAngle = 34 * Math.PI / 180;
 
   function drawLattice(g, directions, span, project) {
@@ -243,14 +252,17 @@ const linearMapLessons = (() => {
 
   function linearPanel() {
     return card("linear-map-lab", "See injectivity and surjectivity in a lattice", `
-      <div class="maps-controls">${label("Starting example", `<select data-linear-case>
-        ${mapCases.map(([name], i) => `<option value="${i}" ${i === linearIndex ? "selected" : ""}>${name}`).join("")}</select>`)}
-        <button type="button" class="text-button" data-linear-reset>Reset matrix</button></div>
-      <p>Drag an image of a basis vector or edit its column. In the 3D view, dragging changes the first two coordinates. Edit the third coordinate in the matrix.</p>
-      <div class="maps-pair">
+      <div class="maps-controls">
+        ${label("Domain dimension n", '<input type="number" min="0" max="3" step="1" data-linear-size="n">')}
+        ${label("Codomain dimension m", '<input type="number" min="0" max="3" step="1" data-linear-size="rows">')}
+        <button type="button" class="text-button" data-linear-reset>Reset example</button></div>
+      <p>Drag an image of a basis vector or edit its column. In 3D, drag to change the first two coordinates and edit the third in the matrix.</p>
+      <p class="maps-example-number" data-example-number aria-live="polite"></p>
+      ${carousel(`<div class="maps-pair">
         ${plot("Domain lattice", "linear-in")}<div class="maps-arrows">${mapArrow(m`A`)}</div>${plot("Mapped lattice in the codomain", "linear-out")}
-      </div>
-      <div class="maps-matrix-result"><div data-linear-matrix></div><p class="maps-status" role="status" data-linear-result></p></div>`);
+      </div>`)}
+      <div class="maps-properties" role="status" data-linear-result></div>
+      <div data-linear-matrix></div><p class="maps-status" role="status" data-linear-error></p>`);
   }
 
   function bindLinear(root) {
@@ -258,31 +270,42 @@ const linearMapLessons = (() => {
     const outgoing = root.querySelector('[data-map-plot="linear-out"]');
     const editor = root.querySelector("[data-linear-matrix]");
     const result = root.querySelector("[data-linear-result]");
-    const a = () => linearMatrices[linearIndex];
+    const error = root.querySelector("[data-linear-error]");
+    const sizes = [...root.querySelectorAll("[data-linear-size]")];
+    const current = () => linearStates[linearIndex];
+    const a = () => current().matrix;
     const camera = orthographicView(viewAngle);
-    const flat = vector => vector;
+    const flat = ([x = 0, y = 0]) => [x, y];
     let drag;
     let outputUnit;
     function renderEditor() {
-      const values = a();
+      const { n, rows, matrix: values } = current();
+      if (!n || !rows) {
+        editor.innerHTML = `<p>Matrix ${m`A`} has size ${m`${rows}\times ${n}`} and no entries. This is the zero map.</p>`;
+        return;
+      }
       editor.innerHTML = `<fieldset class="maps-matrix"><legend>Matrix ${m`A`}</legend>
         <div class="matrix editable" style="--matrix-size:${values[0].length}">${values.map((row, i) =>
           row.map((value, j) => `<input type="text" inputmode="text" value="${value}" data-r="${i}" data-c="${j}"
             aria-label="A row ${i + 1}, column ${j + 1}">`).join("")).join("")}</div></fieldset>`;
     }
     function draw(focusColumn) {
-      const vectors = transpose(a());
-      const n = vectors.length, rows = a().length;
+      const { n, rows } = current();
+      const vectors = n && rows ? transpose(a()) : [];
       const inputProject = n === 3 ? camera.project : flat;
       const outputProject = rows === 3 ? camera.project : flat;
       const colors = [blue, violet, teal];
       const left = graph({ width: smallWidth, height: smallHeight, axes: n === 2, unit: 37 });
       const right = graph({ width: smallWidth, height: smallHeight, axes: rows === 2, unit: drag?.unit });
       if (n === 3) drawLattice(left, basis(n), 2, inputProject);
+      if (n === 1) left.through([1, 0], "#a0aecb");
+      if (n === 0) left.point([0, 0], "#6575a0", "0");
       basis(n).forEach((vector, i) => left.arrow(inputProject(vector), colors[i], "e" + subscript(i + 1)));
       right.fit([...vectors.map(outputProject), [2.5, 2.5]], 36);
       outputUnit = right.unit;
-      const rank = decompositionLesson.rank(a());
+      if (rows === 1) right.through([1, 0], "#a0aecb");
+      if (rows === 0 || n === 0) right.point([0, 0], "#6575a0", "0");
+      const rank = n && rows ? decompositionLesson.rank(a()) : 0;
       if (rank === 1) {
         const longest = [...vectors].sort((first, second) => length(second) - length(first))[0];
         right.through(outputProject(longest), "#6575c2");
@@ -292,12 +315,23 @@ const linearMapLessons = (() => {
       incoming.innerHTML = left.render();
       outgoing.innerHTML = right.render();
       if (focusColumn !== undefined) outgoing.querySelector(`[data-handle="${focusColumn}"]`)?.focus({ preventScroll: true });
-      const kind = classification(rank === n, rank === rows);
-      result.textContent = `${kind}. Rank ${rank}. Kernel dimension ${n - rank}. Codomain dimension ${rows}.`;
+      const property = (name, holds, possible) => `<span class="maps-property${possible ? "" : " impossible"}"
+        ${possible ? "" : 'title="Impossible for these dimensions"'}>${name}
+        <span class="${holds ? "maps-check" : "maps-cross"}" aria-hidden="true">${holds ? "✓" : "✕"}</span>
+        <span class="maps-visually-hidden">${holds ? "yes" : possible ? "no" : "impossible for these dimensions"}</span></span>`;
+      const state = `${n},${rows},${rank}`;
+      if (result.dataset.state !== state) {
+        result.dataset.state = state;
+        result.innerHTML = property("Injective", rank === n, n <= rows) + property("Surjective", rank === rows, rows <= n);
+      }
     }
     function edited() {
-      if (editor.querySelector('[aria-invalid="true"]')) result.textContent = "Enter a number from −20 to 20 in each highlighted cell.";
-      else draw();
+      const badSize = sizes.some(input => input.getAttribute("aria-invalid") === "true");
+      const badEntry = editor.querySelector('[aria-invalid="true"]');
+      error.textContent = badSize ? "Enter whole dimensions from 0 to 3." :
+        badEntry ? "Enter a number from −20 to 20 in each highlighted cell." : "";
+      result.hidden = Boolean(badSize || badEntry);
+      if (!result.hidden) draw();
     }
     function setColumn(j, vector, focus) {
       a().forEach((row, i) => {
@@ -310,17 +344,37 @@ const linearMapLessons = (() => {
       if (editor.querySelector('[aria-invalid="true"]')) edited();
     }
     function select() {
+      for (const field of sizes) {
+        field.value = current()[field.dataset.linearSize];
+        field.removeAttribute("aria-invalid");
+      }
+      root.querySelector("[data-example-number]").textContent = `Example ${linearIndex + 1} of ${mapCases.length}`;
       renderEditor();
-      draw();
+      edited();
     }
-    root.querySelector("[data-linear-case]").addEventListener("change", event => {
-      linearIndex = Number(event.target.value);
+    bindCarousel(root, mapCases.length, () => linearIndex, index => {
+      linearIndex = index;
       select();
     });
     root.querySelector("[data-linear-reset]").addEventListener("click", () => {
-      linearMatrices[linearIndex] = mapCases[linearIndex][1].map(row => [...row]);
+      const original = mapCases[linearIndex];
+      linearStates[linearIndex] = { n: original[0].length, rows: original.length, matrix: original.map(row => [...row]) };
       select();
     });
+    for (const input of sizes) {
+      input.addEventListener("input", () => {
+        const value = input.valueAsNumber;
+        const valid = Number.isInteger(value) && value >= 0 && value <= 3;
+        input.setAttribute("aria-invalid", String(!valid));
+        if (valid) {
+          const state = current();
+          state[input.dataset.linearSize] = value;
+          state.matrix = ticks(state.rows).map(i => ticks(state.n).map(j => state.matrix[i]?.[j] ?? 0));
+          renderEditor();
+        }
+        edited();
+      });
+    }
     editor.addEventListener("input", event => {
       const field = event.target;
       const value = inputNumber(field.value);
@@ -363,65 +417,63 @@ const linearMapLessons = (() => {
     select();
   }
 
-  const dimensions = { n: 2, m: 5, r: 2, example: "coordinates" };
-  const dimensionCases = {
-    coordinates: { title: "V → ℝ⁵", size: 5, goal: "Can an injective map exist?", answer: "Yes. Send the two basis vectors to two different standard basis vectors in ℝ⁵." },
-    matrices: { title: "V → ℝ²ˣ²", size: 4, goal: "Can a surjective map exist?", answer: "No. A 2 × 2 matrix has four independent entries, and two domain directions can span at most two of them." },
-    polynomials: { title: "V → P₁(ℝ)", size: 2, goal: "Can a bijective map exist?", answer: "Yes. Send x to 1 and x² to x, so the two basis vectors map to a basis." },
-  };
+  const dimensions = { n: 2, m: 5, r: 2 };
   const dimensionRange = (key, title) => label(`${title} <output data-dimension-value="${key}"></output>`,
-    `<input type="range" min="0" max="6" step="1" data-dimension="${key}">`);
+    `<span class="maps-range-track">
+      <input type="range" min="0" max="6" step="1" data-dimension="${key}">
+      ${key === "r" ? '<span class="maps-rank-limit" aria-hidden="true"></span>' : ""}
+    </span>`);
 
   function dimensionPanel() {
     return card("map-dimensions", "A map can exist without every map having that property", `
-      <div class="maps-controls">${label("Choose a homework example", `<select data-dimension-example>
-        ${Object.entries(dimensionCases).map(([key, item]) => `<option value="${key}">${item.title}`).join("")}
-        <option value="custom">Choose your own dimensions</option></select>`)}</div>
-      <div class="maps-context" data-dimension-context></div>
+      <p>For finite-dimensional spaces, think of the arrows between basis vectors. In this model, each input basis vector goes to a distinct output basis vector or to zero. In general, injectivity asks whether the images of a basis are independent. Surjectivity asks whether they span the codomain.</p>
       <div class="maps-sliders">
         ${dimensionRange("n", "Domain dimension")}
         ${dimensionRange("m", "Codomain dimension")}
         ${dimensionRange("r", "Rank of the map you build")}
       </div>
+      <p data-rank-limit></p>
       <div class="maps-dimension-visual">
-        <div><div class="maps-capacity" data-capacity></div>
-          <p class="maps-key"><span class="maps-dot"></span> Reached codomain direction <span class="maps-dot unused"></span> Unreached codomain direction</p></div>
+        <div data-capacity></div>
         <div data-dimension-comparison></div>
       </div>
-      <p class="maps-dimension-example" data-dimension-formula></p>`);
+      <p>For ${m`V=\operatorname{span}\{x,x^2\}`}, set ${m`n=2`}. Try ${m`m=5`} for ${m`\mathbb R^5`}, ${m`m=4`} for ${m`2\times2`} matrices, or ${m`m=2`} for ${m`P_1(\mathbb R)`}.</p>`);
   }
 
   function bindDimensions(root) {
-    const select = root.querySelector("[data-dimension-example]");
     const sliders = [...root.querySelectorAll("[data-dimension]")];
+    const rankSlider = root.querySelector('[data-dimension="r"]');
     function draw() {
-      const { n, m: rows, r, example } = dimensions;
-      const scenario = dimensionCases[example];
-      select.value = example;
+      const { n, m: rows, r } = dimensions;
+      const limit = Math.min(n, rows);
+      rankSlider.setAttribute("aria-valuetext", `Rank ${r}, maximum possible rank ${limit}`);
+      rankSlider.parentElement.style.setProperty("--rank-fraction", limit / 6);
+      root.querySelector("[data-rank-limit]").textContent = `The red line marks the maximum possible rank, ${limit}.`;
       sliders.forEach(input => {
-        if (input.dataset.dimension === "r") input.max = Math.min(n, rows);
         input.value = dimensions[input.dataset.dimension];
         root.querySelector(`[data-dimension-value="${input.dataset.dimension}"]`).value = input.value;
       });
-      root.querySelector("[data-dimension-context]").innerHTML = scenario ? `
-        <p>${m`V=\{ax+bx^2:a,b\in\mathbb R\}`} is a subspace of ${m`P_3(\mathbb R)`} because it is the span of ${m`x,x^2`}. These two vectors are independent because ${m`ax+bx^2=0`} forces ${m`a=b=0`}.</p>
-        <p><strong>${scenario.goal}</strong> ${scenario.answer}</p>` :
-        "<p>Choose the dimensions first. Then change the rank to build different maps between the same spaces.</p>";
-      const sites = count => ticks(count).map(i => 35 + i * 38);
-      const ys = sites(Math.max(n, rows));
-      const zeroY = 45 + Math.max(n, rows) * 38;
-      const bottom = zeroY + 25;
+      const y = i => 55 + i * 27;
+      const zeroY = 225;
       const dots = (count, x, prefix) => ticks(count).map(i =>
-        `<circle class="capacity-dot${i < r ? " reached" : ""}" cx="${x}" cy="${ys[i]}" r="6"/>
-        <text x="${x + (x < 200 ? -15 : 15)}" y="${ys[i] + 4}" text-anchor="${x < 200 ? "end" : "start"}">${prefix}${i + 1}</text>`).join("");
-      root.querySelector("[data-capacity]").innerHTML = `<svg viewBox="0 0 400 ${bottom}" role="img"
+        `<circle class="capacity-dot${i < r ? " reached" : ""}" cx="${x}" cy="${y(i)}" r="6"/>
+        <text x="${x + (x < 200 ? -15 : 15)}" y="${y(i) + 5}" text-anchor="${x < 200 ? "end" : "start"}">${prefix}${subscript(i + 1)}</text>`).join("");
+      root.querySelector("[data-capacity]").innerHTML = `<svg class="finite-map" viewBox="0 0 470 260" role="img"
         aria-label="A rank ${r} map sends ${r} domain basis vectors to distinct codomain basis vectors and the other ${n - r} to zero.">
-        <text x="92" y="15" text-anchor="middle">Domain basis</text><text x="308" y="15" text-anchor="middle">Codomain basis</text>
-        ${ticks(n).map(i => `<path class="capacity-wire${i >= r ? " zero" : ""}" d="M100 ${ys[i]}C180 ${ys[i]} 220 ${i < r ? ys[i] : zeroY} 300 ${i < r ? ys[i] : zeroY}"/>`).join("")}
-        ${dots(n, 92, "v")}${dots(rows, 308, "u")}
-        ${n > r ? `<circle cx="308" cy="${zeroY}" r="5" class="capacity-dot"/><text x="321" y="${zeroY + 4}">0</text>` : ""}
-        ${n === 0 ? '<text x="92" y="43" text-anchor="middle">Empty basis</text>' : ""}
-        ${rows === 0 ? '<text x="308" y="43" text-anchor="middle">Empty basis</text>' : ""}
+        <defs><marker id="capacity-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M0 0L8 4L0 8Z" fill="context-stroke"/></marker></defs>
+        <rect class="finite-box" x="43" y="33" width="93" height="211" rx="12"/>
+        <rect class="finite-box" x="334" y="33" width="93" height="211" rx="12"/>
+        <text class="finite-heading" x="90" y="21">Domain basis</text><text class="finite-heading" x="381" y="21">Codomain basis</text>
+        ${ticks(n).map(i => {
+          const dest = i < r ? y(i) : zeroY;
+          return `<path class="capacity-wire${i >= r ? " zero" : ""}" marker-end="url(#capacity-arrow)"
+            d="M127 ${y(i)}C195 ${y(i)} 274 ${dest} 343 ${dest}"/>`;
+        }).join("")}
+        ${dots(n, 117, "v")}${dots(rows, 353, "u")}
+        ${n > r ? `<circle cx="353" cy="${zeroY}" r="5" class="capacity-dot"/><text x="371" y="${zeroY + 5}">0</text>` : ""}
+        ${n === 0 ? '<text x="90" y="70" text-anchor="middle">Empty basis</text>' : ""}
+        ${rows === 0 ? '<text x="381" y="70" text-anchor="middle">Empty basis</text>' : ""}
       </svg>`;
       const yes = value => `<span class="maps-badge ${value ? "yes" : ""}">${value ? "Yes" : "No"}</span>`;
       root.querySelector("[data-dimension-comparison]").innerHTML = table(["Property", "Can a map have it?", "Does this map have it?"], [
@@ -429,25 +481,10 @@ const linearMapLessons = (() => {
         ["Surjective", `${yes(rows <= n)} ${m`m\le n`} required`, `${yes(r === rows)} ${m`r=m`} required`],
         ["Bijective", `${yes(n === rows)} ${m`n=m`} required`, `${yes(r === n && r === rows)} ${m`r=n=m`} required`],
       ]) + "<p>Keep both dimensions fixed and lower the rank. Can the answers in the last column change?</p>";
-      const a = r > 0 ? "a" : "0", b = r > 1 ? "b" : "0";
-      const worked = {
-        coordinates: () => m`T(ax+bx^2)=(${a},${b},0,0,0)`,
-        matrices: () => m`T(ax+bx^2)=\begin{bmatrix}${a}&${b}\\0&0\end{bmatrix}`,
-        polynomials: () => m`T(ax+bx^2)=${["0", "a", "a+bx"][r]}`,
-      };
-      root.querySelector("[data-dimension-formula]").innerHTML = scenario ? `This map: ${worked[example]()}` :
-        `This map keeps the first ${r} basis directions and sends the rest to zero. Try rank zero without changing the dimensions.`;
     }
-    select.addEventListener("change", () => {
-      dimensions.example = select.value;
-      const scenario = dimensionCases[select.value];
-      if (scenario) Object.assign(dimensions, { n: 2, m: scenario.size, r: 2 });
-      draw();
-    });
     sliders.forEach(input => input.addEventListener("input", () => {
       const key = input.dataset.dimension;
       dimensions[key] = Number(input.value);
-      if (key !== "r") dimensions.example = "custom";
       dimensions.r = Math.min(dimensions.r, dimensions.n, dimensions.m);
       draw();
     }));
@@ -480,8 +517,8 @@ const linearMapLessons = (() => {
     bindDimensions(main.querySelector("#map-dimensions"));
   }
 
-  const subspaceMatrix = [[1, 2], [2, 4], [3, 6]];
-  const subspaceView = { direction: "forward", angle: 34 };
+  const subspaceMatrix = [[0, 0], [0, 0], [1, 2]];
+  const subspaceView = { direction: "forward", angle: 34, kernel: [-2, 1], range: [0, 0, 1] };
   const subspacesSection = {
     id: "four-fundamental-subspaces", title: "The Four Fundamental Subspaces",
     intro: "Find the four subspaces from a matrix and its transpose, and see how the two orthogonal complements fit in their ambient spaces.",
@@ -493,10 +530,8 @@ const linearMapLessons = (() => {
   };
 
   function subspacesMarkup() {
-    const vectors = (matrix, letter) => transpose(matrix).map((v, i) =>
-      [m`${letter}e_{${i + 1}}`, m`\left(${v.join(",")}\right)`]);
     return `<div class="lesson-panels">
-      ${card("subspace-definitions", "Definitions", `<p>Let ${m`A:\mathbb R^n\to\mathbb R^m`} have rank ${m`r`}. The notation ${m`R`} stands for range.</p>
+      ${card("subspace-definitions", "Definitions", `<p>Let ${m`A:\mathbb R^n\to\mathbb R^m`} have rank ${m`r`}.</p>
         ${table(["Subspace", "Definition", "Lives in", "Dimension"], [
           [m`N(A)`, `Null space. All ${m`x`} with ${m`Ax=0`}.`, m`\mathbb R^n`, m`n-r`],
           [m`R(A)`, `Column space. All outputs ${m`Ax`}.`, m`\mathbb R^m`, m`r`],
@@ -505,8 +540,7 @@ const linearMapLessons = (() => {
         ])}`)}
       ${card("subspace-methods", "How to compute", decompositionLesson.subspaceMethods())}
       ${card("subspace-geometry", "Two orthogonal pairs", `
-        <div class="maps-subspace-lead"><div>${m`A=${matrixTex(subspaceMatrix)}`}</div>
-          <p>This ${m`3\times 2`} matrix has rank 1. Its kernel is a line and its range is only a line in the codomain, so the map is neither injective nor surjective.</p></div>
+        <p>Drag ${m`N(A)`} in the domain or ${m`R(A)`} in the codomain. Their orthogonal complements and the rank-one matrix update together.</p>
         <div class="maps-controls">
           <div class="segmented" role="group" aria-label="Show basis vector images">
             <button type="button" data-subspace-direction="forward">Show images under A</button>
@@ -524,10 +558,8 @@ const linearMapLessons = (() => {
           <div><strong>Domain</strong><span class="maps-blue">${m`N(A)`} (line)</span><span class="maps-green">${m`R(A^{\mathsf T})=N(A)^\perp`} (line)</span></div>
           <div><strong>Codomain</strong><span class="maps-blue">${m`R(A)`} (line)</span><span class="maps-green">${m`N(A^{\mathsf T})=R(A)^\perp`} (plane)</span></div>
         </div>
-        <div class="maps-vector-tables">
-          ${table(["A maps", "Coordinates"], vectors(subspaceMatrix, "A"))}
-          ${table(["Aᵀ maps", "Coordinates"], vectors(transpose(subspaceMatrix), String.raw`A^{\mathsf T}`))}
-        </div>`)}
+        <div class="maps-subspace-lead"><div data-subspace-matrix></div>
+          <p>The matrix stays rank 1, so the map is neither injective nor surjective.</p></div>`)}
     </div>`;
   }
 
@@ -538,45 +570,101 @@ const linearMapLessons = (() => {
     const outgoing = root.querySelector('[data-map-plot="spaces-out"]');
     const view = root.querySelector("[data-subspace-rotate]");
     const directions = [...root.querySelectorAll("[data-subspace-direction]")];
-    function draw() {
+    const camera = () => orthographicView(subspaceView.angle * radians);
+    const cross = ([x, y, z], [a, b, c]) => [y * c - z * b, z * a - x * c, x * b - y * a];
+    const inputUnit = 34, outputUnit = 34, rangeHandleLength = 2.7;
+    function draw(focused) {
       directions.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.subspaceDirection === subspaceView.direction)));
       root.querySelector("[data-subspace-angle]").value = `${subspaceView.angle}°`;
       const forward = subspaceView.direction === "forward";
-      const input = graph({ width: smallWidth, height: smallHeight });
-      const output = graph({ width: smallWidth, height: smallHeight, axes: false });
-      const { project } = orthographicView(subspaceView.angle * radians);
-      const row = [1, 2], nullVector = [-2, 1], column = [1, 2, 3];
-      const p = times([2, -1, 0], 1.65);
-      const q = times([3, 6, -5], .44);
+      const input = graph({ width: smallWidth, height: smallHeight, unit: inputUnit });
+      const output = graph({ width: smallWidth, height: smallHeight, unit: outputUnit, axes: false });
+      const { project } = camera();
+      const { kernel, range } = subspaceView;
+      const row = [kernel[1], -kernel[0]];
+      const a = range.map(entry => times(row, entry));
+      const rounded = a.map(vector => vector.map(entry => Math.round(entry * 100) / 100));
+      const approx = a.some((vector, i) => vector.some((entry, j) => Math.abs(entry - rounded[i][j]) > 1e-10));
+      root.querySelector("[data-subspace-matrix]").innerHTML = m`A${approx ? "\\approx" : "="}${matrixTex(rounded)}`;
+
+      const reference = basis(3).sort((first, second) =>
+        Math.abs(range[first.indexOf(1)]) - Math.abs(range[second.indexOf(1)]))[0];
+      const tangent = cross(range, reference);
+      const p = times(tangent, 2.05 / length(tangent));
+      const q = cross(range, p);
       const corners = [plus(p, q), plus(p, times(q, -1)), times(plus(p, q), -1), plus(times(p, -1), q)];
       const plane = [...corners, corners[0]].map(project);
-      const mapped = transpose(subspaceMatrix);
-      const transposed = subspaceMatrix;
-      input.fit([[3, 3], ...(forward ? [] : transposed)], 29);
-      const outputBasis = basis(3);
-      output.fit([...plane, ...mapped.map(project), [2, 2]], 35);
 
-      input.path([times(nullVector, -3), times(nullVector, 3)], blue);
-      input.path([times(row, -3), times(row, 3)], teal);
+      input.through(kernel, blue);
+      input.through(row, teal);
       output.path(plane, "#378c7e", { fill: "#b7eddf88" });
       output.path([times(p, -1), p].map(project), "#75b6a8", { dashed: true });
       output.path([times(q, -1), q].map(project), "#75b6a8", { dashed: true });
-      output.path([times(column, -2.5), times(column, 2.5)].map(project), blue);
-      input.point(times(nullVector, 1.35), blue, "N(A)");
-      input.point(times(row, -1.4), teal, "R(Aᵀ)");
-      output.point(project(times(column, -.95)), blue, "R(A)");
+      output.path([times(range, -3.2), times(range, 3.2)].map(project), blue);
+      input.point(times(row, -1.22), teal, "R(Aᵀ)");
       const planeLabel = corners.map(project).reduce((best, point) => point[0] < best[0] ? point : best);
       output.point(planeLabel, teal, "N(Aᵀ)");
 
       if (forward) {
         basis(2).forEach((v, i) => input.arrow(v, "#596681", "e" + subscript(i + 1)));
-        mapped.forEach((v, i) => output.arrow(project(v), blue, "Ae" + subscript(i + 1), null, null, 3, i ? 14 : -10));
+        transpose(a).forEach((v, i) => output.arrow(project(v), blue, "Ae" + subscript(i + 1), null, null, 3, i ? -12 : 10));
       } else {
-        outputBasis.forEach((v, i) => output.arrow(project(v), "#596681", "e" + subscript(i + 1), null, null, 2, i === 1 ? 14 : -10));
-        transposed.forEach((v, i) => input.arrow(v, teal, "Aᵀe" + subscript(i + 1), null, null, 3, i % 2 ? 10 : -8));
+        basis(3).forEach((v, i) => output.arrow(project(v), "#596681", "e" + subscript(i + 1), null, null, 2, i === 1 ? 14 : -10));
+        a.forEach((v, i) => input.arrow(v, teal, "Aᵀe" + subscript(i + 1), null, null, 3, i % 2 ? 10 : -8));
       }
+      for (const [i, axis] of basis(3).entries()) {
+        output.point(project(times(axis, i === 2 ? 3.35 : 2.8)), "#73819d", ["x", "y", "z"][i]);
+      }
+      input.arrow(kernel, blue, "N(A)", "kernel", "Rotate the kernel");
+      output.arrow(project(times(range, rangeHandleLength)), blue, "R(A)", "range", "Rotate the range");
       incoming.innerHTML = input.render();
       outgoing.innerHTML = output.render();
+      if (focused) root.querySelector(`[data-handle="${focused}"]`)?.focus({ preventScroll: true });
+    }
+
+    function move(key, point, focus) {
+      if (key === "kernel") {
+        if (length(point) < .04) return;
+        subspaceView.kernel = times(point, Math.sqrt(5) / length(point));
+      } else {
+        const view = camera();
+        const screen = times(point, 1 / rangeHandleLength);
+        const radius = length(screen);
+        const [x, y] = radius > 1 ? times(screen, 1 / radius) : screen;
+        const side = Math.sign(view.depth(subspaceView.range)) || 1;
+        const depth = side * Math.sqrt(Math.max(0, 1 - x * x - y * y));
+        subspaceView.range = basis(3).map(axis => {
+          const [u, v] = view.project(axis);
+          return x * u + y * v + depth * view.depth(axis);
+        });
+      }
+      draw(focus ? key : undefined);
+    }
+
+    for (const [svg, unit] of [[incoming, inputUnit], [outgoing, outputUnit]]) {
+      let drag;
+      svg.addEventListener("pointerdown", event => {
+        const handle = event.target.closest("[data-handle]");
+        if (!handle || drag || event.button !== 0) return;
+        drag = { id: event.pointerId, key: handle.dataset.handle };
+        svg.setPointerCapture(drag.id);
+      });
+      svg.addEventListener("pointermove", event => {
+        if (event.pointerId !== drag?.id) return;
+        const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+        move(drag.key, [(point.x - smallWidth / 2) / unit, (smallHeight / 2 - point.y) / unit]);
+      });
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        svg.addEventListener(type, event => { if (event.pointerId === drag?.id) drag = null; });
+      }
+      svg.addEventListener("keydown", event => {
+        const key = event.target.dataset.handle;
+        const delta = { ArrowLeft: [-.18, 0], ArrowRight: [.18, 0], ArrowDown: [0, -.18], ArrowUp: [0, .18] }[event.key];
+        if (!key || !delta) return;
+        event.preventDefault();
+        const point = key === "kernel" ? subspaceView.kernel : camera().project(times(subspaceView.range, rangeHandleLength));
+        move(key, plus(point, delta), true);
+      });
     }
     directions.forEach(button => button.addEventListener("click", () => {
       subspaceView.direction = button.dataset.subspaceDirection;
