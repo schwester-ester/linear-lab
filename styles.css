@@ -445,7 +445,13 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
 #finite-backward path { fill: #bc520c; }
 .maps-carousel { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; max-width: 960px; }
 #finite-maps .maps-carousel { max-width: 620px; }
-.maps-carousel .icon-button { width: 34px; height: 34px; padding: 0; color: var(--blue); }
+#finite-maps { justify-items: center; text-align: center; }
+#finite-maps .maps-carousel { width: 100%; }
+#finite-maps .maps-classify, #finite-maps .maps-actions { justify-content: center; }
+[aria-labelledby="finite-maps-title"] .lab-header { justify-content: center; text-align: center; }
+.maps-carousel .icon-button { width: 46px; height: 46px; padding: 0; color: var(--blue); background: #edf0ff; border-color: #b6c0f5; }
+.maps-carousel .icon-button:hover { background: #dfe5ff; }
+.maps-carousel .icon-button .icon { width: 29px; height: 29px; stroke-width: 2.2; }
 .maps-example-number { font-weight: 800; }
 .maps-properties { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; }
 .maps-properties[hidden] { display: none; }
@@ -484,7 +490,8 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
 .maps-table thead { background: #f3f5fc; }
 .maps-table tbody tr > * { border-top: 1px solid var(--line); }
 .maps-table td { color: var(--muted); }
-.maps-identities { display: flex; flex-wrap: wrap; gap: 7px; }
+.maps-identities { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+#linear-map-tests > p { text-align: center; }
 .maps-identities > div { overflow-x: auto; max-width: 100%; padding: 8px 10px; border: 1px solid #a7afe7; border-radius: 7px; background: #f2f4ff; }
 .maps-identities strong { display: block; font-size: 12px; margin-bottom: 4px; color: var(--blue); }
 .maps-disclosure { padding: 9px 10px; border: 1px solid var(--line); border-radius: 7px; background: #fafbff; min-width: 0; }
@@ -508,5 +515,5 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
   .maps-sliders { grid-template-columns: minmax(0, 1fr); }
   .maps-dimension-visual { grid-template-columns: minmax(0, 1fr); }
   .maps-carousel { gap: 4px; }
-  .maps-carousel .icon-button { width: 28px; height: 32px; }
+  .maps-carousel .icon-button { width: 40px; height: 40px; }
 }

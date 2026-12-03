@@ -256,7 +256,7 @@ const linearMapLessons = (() => {
         ${label("Domain dimension n", '<input type="number" min="0" max="3" step="1" data-linear-size="n">')}
         ${label("Codomain dimension m", '<input type="number" min="0" max="3" step="1" data-linear-size="rows">')}
         <button type="button" class="text-button" data-linear-reset>Reset example</button></div>
-      <p>Drag an image of a basis vector or edit its column. In 3D, drag to change the first two coordinates and edit the third in the matrix.</p>
+      <p>Drag an image of a basis vector or edit its column. In 3D, hold Shift while dragging up or down to change the third coordinate, or edit row 3.</p>
       <p class="maps-example-number" data-example-number aria-live="polite"></p>
       ${carousel(`<div class="maps-pair">
         ${plot("Domain lattice", "linear-in")}<div class="maps-arrows">${mapArrow(m`A`)}</div>${plot("Mapped lattice in the codomain", "linear-out")}
@@ -369,7 +369,9 @@ const linearMapLessons = (() => {
         if (valid) {
           const state = current();
           state[input.dataset.linearSize] = value;
-          state.matrix = ticks(state.rows).map(i => ticks(state.n).map(j => state.matrix[i]?.[j] ?? 0));
+          // Give a newly added third direction a nonzero height in the 3 × 3 case.
+          state.matrix = ticks(state.rows).map(i => ticks(state.n).map(j =>
+            state.matrix[i]?.[j] ?? Number(state.rows === 3 && state.n === 3 && i === 2 && j === 2)));
           renderEditor();
         }
         edited();
@@ -394,7 +396,14 @@ const linearMapLessons = (() => {
       const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(outgoing.getScreenCTM().inverse());
       const x = (point.x - smallWidth / 2) / drag.unit;
       const y = (smallHeight / 2 - point.y) / drag.unit;
-      const z = a()[2]?.[drag.column];
+      const currentColumn = a().map(row => row[drag.column]);
+      const z = currentColumn[2];
+      if (z !== undefined && event.shiftKey) {
+        const [, projectedY] = camera.project(currentColumn);
+        currentColumn[2] += (y - projectedY) / Math.cos(Math.PI / 6);
+        setColumn(drag.column, currentColumn, false);
+        return;
+      }
       const along = z === undefined ? 0 : (z * Math.cos(Math.PI / 6) - y) / Math.sin(Math.PI / 6);
       const vector = z === undefined ? [x, y] :
         [Math.cos(viewAngle) * along - Math.sin(viewAngle) * x, Math.sin(viewAngle) * along + Math.cos(viewAngle) * x, z];
@@ -412,7 +421,8 @@ const linearMapLessons = (() => {
       const delta = { ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowDown: [0, -.1], ArrowUp: [0, .1] }[event.key];
       if (handle === undefined || !delta) return;
       event.preventDefault();
-      setColumn(Number(handle), a().map((row, i) => row[handle] + (delta[i] || 0)), true);
+      const movement = event.shiftKey && a().length === 3 ? [0, 0, delta[1]] : delta;
+      setColumn(Number(handle), a().map((row, i) => row[handle] + (movement[i] || 0)), true);
     });
     select();
   }
@@ -437,7 +447,7 @@ const linearMapLessons = (() => {
         <div data-capacity></div>
         <div data-dimension-comparison></div>
       </div>
-      <p>For ${m`V=\operatorname{span}\{x,x^2\}`}, set ${m`n=2`}. Try ${m`m=5`} for ${m`\mathbb R^5`}, ${m`m=4`} for ${m`2\times2`} matrices, or ${m`m=2`} for ${m`P_1(\mathbb R)`}.</p>`);
+      `);
   }
 
   function bindDimensions(root) {
@@ -611,9 +621,6 @@ const linearMapLessons = (() => {
       } else {
         basis(3).forEach((v, i) => output.arrow(project(v), "#596681", "e" + subscript(i + 1), null, null, 2, i === 1 ? 14 : -10));
         a.forEach((v, i) => input.arrow(v, teal, "Aᵀe" + subscript(i + 1), null, null, 3, i % 2 ? 10 : -8));
-      }
-      for (const [i, axis] of basis(3).entries()) {
-        output.point(project(times(axis, i === 2 ? 3.35 : 2.8)), "#73819d", ["x", "y", "z"][i]);
       }
       input.arrow(kernel, blue, "N(A)", "kernel", "Rotate the kernel");
       output.arrow(project(times(range, rangeHandleLength)), blue, "R(A)", "range", "Rotate the range");
