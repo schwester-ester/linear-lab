@@ -310,6 +310,16 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
 .decomp-summary-row .decomp-formula-table th { width: 30px; }
 .decomp-summary-row .decomp-formula-table td { overflow-wrap: anywhere; }
 .decomp-summary-row p + .decomp-formula-table { margin-top: 5px; }
+.decomp-qr-method { display: grid; gap: 8px; }
+.decomp-qr-method > * { margin: 0; min-width: 0; }
+.decomp-qr-math-scroll { max-width: 100%; overflow-x: auto; padding: 3px 1px 5px; }
+.decomp-qr-equations { width: max-content; max-width: none; }
+.decomp-qr-equations th { background: #f3f5fc; }
+.decomp-qr-equations td { padding: 8px 12px; border-top: 1px solid var(--line); font-size: 14px; }
+.decomp-qr-equations tr > * + * { border-left: 1px solid var(--line); }
+.decomp-qr-expansion, .decomp-qr-factorization { width: max-content; padding: 9px 12px; font-size: 15px; }
+.decomp-qr-expansion { border: 2px solid var(--blue); border-radius: 6px; background: white; }
+.decomp-qr-factorization { border: 1px solid var(--line); border-radius: 6px; background: #f2f4ff; }
 .decomp-equality-scroll, .decomp-chart, .decomp-chart-scroll { max-width: 100%; overflow-x: auto; }
 .decomp-equality-scroll { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #f2f4ff; }
 .decomp-equality, .decomp-factor-product { display: flex; align-items: center; gap: 7px; width: max-content; }

@@ -61,7 +61,7 @@ const decompositionLesson = (() => {
     return { p, l, u: clean(u, threshold), pivots };
   }
 
-  function qr(a, record) {
+  function qr(a) {
     const m = a.length;
     const n = a[0].length;
     const r = a.map(row => [...row]);
@@ -79,7 +79,6 @@ const decompositionLesson = (() => {
           w.forEach((value, i) => { matrix[k + i][j] -= value * projection; });
         }
       }
-      record(k, clean(r, threshold));
     }
     return { q: transpose(qt), r: clean(r, threshold) };
   }
@@ -260,19 +259,10 @@ const decompositionLesson = (() => {
 
   function qrOutput(a, mode, b) {
     const steps = [["Start with A", tableMatrix("", "A", a)]];
-    const { q, r } = qr(a, (k, matrix) => {
-      if (mode === "factors") {
-        const rows = matrix.map((_, i) => i).slice(k);
-        steps.push([`Clear below the diagonal in column ${k + 1}`, tableMatrix("", "R", matrix, { rows, highlight: [[k, k]] })]);
-      }
-    });
+    const { q, r } = qr(a);
     const factors = [tableMatrix("", "Q", q), tableMatrix("", "R", r, { kind: "upper" })];
     const n = a[0].length;
     const rt = r.slice(0, n);
-    if (mode === "factors") {
-      if (steps.length === 1) steps.push(["R is already zero", tableMatrix("", "R", r, { kind: "upper" })]);
-      return { factors, steps: chart(steps) };
-    }
     const rhs = multiply(transpose(q), b || eye(n));
     if (rt.some((row, i) => Math.abs(row[i]) <= tolerance(a))) {
       steps.push(["A diagonal entry of R is zero", tableMatrix("", "R", r)]);
@@ -604,6 +594,50 @@ const decompositionLesson = (() => {
   const jordanExample = mode => ({ output: jordanOutput, mode, jordan: true });
   const stepList = (...steps) => `<ol>${steps.map(step => `<li>${step}</li>`).join("")}</ol>`;
 
+  function qrAlgorithm() {
+    const coefficient = (i, j) => String.raw`\dfrac{a_{${j}}\cdot w_{${i}}}{w_{${i}}\cdot w_{${i}}}`;
+    const rows = [
+      [m`w_1=a_1`, m`a_1=w_1`],
+      [m`w_2=a_2-${coefficient(1, 2)}w_1`,
+        m`a_2=${coefficient(1, 2)}w_1+w_2`],
+      [m`w_3=a_3-${coefficient(1, 3)}w_1-${coefficient(2, 3)}w_2`,
+        m`a_3=${coefficient(1, 3)}w_1+${coefficient(2, 3)}w_2+w_3`],
+    ];
+    return `<div class="decomp-qr-method">
+      ${detail(`Start with the independent columns ${m`a_1,\ldots,a_n`} of ${m`A`}. Work from left to right, subtracting the projection onto each earlier ${m`w_i`}.`)}
+      <div class="decomp-qr-math-scroll" role="region" aria-label="Gram–Schmidt equations" tabindex="0">
+        <table class="decomp-formula-table decomp-qr-equations">
+          <thead><tr><th scope="col">Make the columns orthogonal</th><th scope="col">Rearrange to recover the original columns</th></tr></thead>
+          <tbody>${rows.map(([orthogonal, original]) => `<tr><td>${orthogonal}</td><td>${original}</td></tr>`).join("")}</tbody>
+        </table>
+      </div>
+      <div class="decomp-qr-math-scroll" role="region" aria-label="Boxed formula for the original column" tabindex="0">
+        <div class="decomp-qr-expansion">${m`a_j=
+          \underbrace{${coefficient(1, "j")}}_{r_{1j}}w_1+
+          \underbrace{${coefficient(2, "j")}}_{r_{2j}}w_2+\cdots+
+          \underbrace{\dfrac{a_j\cdot w_{j-1}}{w_{j-1}\cdot w_{j-1}}}_{r_{j-1,j}}w_{j-1}+w_j`}</div>
+      </div>
+      ${mathLine(m`r_{ij}=\dfrac{a_j\cdot w_i}{\lVert w_i\rVert^2}\quad(i<j),\qquad r_{jj}=1`)}
+      <p class="decomp-goal"><strong>last step: normalize</strong></p>
+      ${detail(`Divide each ${m`w_i`} by its length for ${m`Q`}. Multiply row ${m`i`} of the coefficient matrix by ${m`\lVert w_i\rVert`} for ${m`R`}.`)}
+      <div class="decomp-qr-math-scroll" role="region" aria-label="Entrywise QR factorization" tabindex="0">
+        <div class="decomp-qr-factorization">${m`
+          \underbrace{\begin{bmatrix}a_1&a_2&\cdots&a_n\end{bmatrix}}_A
+          =
+          \underbrace{\begin{bmatrix}
+            \dfrac{w_1}{\lVert w_1\rVert}&\dfrac{w_2}{\lVert w_2\rVert}&\cdots&\dfrac{w_n}{\lVert w_n\rVert}
+          \end{bmatrix}}_Q
+          \underbrace{\begin{bmatrix}
+            \lVert w_1\rVert & r_{12}\lVert w_1\rVert & \cdots & r_{1n}\lVert w_1\rVert\\
+            0 & \lVert w_2\rVert & \cdots & r_{2n}\lVert w_2\rVert\\
+            \vdots & \vdots & \ddots & \vdots\\
+            0 & 0 & \cdots & \lVert w_n\rVert
+          \end{bmatrix}}_R`}</div>
+      </div>
+      ${detail(`This is the thin QR, with ${m`Q`} of size ${m`m\times n`} and ${m`R`} of size ${m`n\times n`}. For full QR, complete the columns of ${m`Q`} to an orthonormal basis and add zero rows to ${m`R`}. A zero ${m`w_j`} means the columns are dependent and this recipe cannot normalize that vector.`)}
+    </div>`;
+  }
+
   const rows = [
     {
       id: "lu", title: "LU decomposition", formula: m`PA=LU`,
@@ -642,7 +676,7 @@ const decompositionLesson = (() => {
     },
     {
       id: "qr", title: "QR decomposition", formula: m`A=QR`,
-      shape: `${m`Q`} is square with orthonormal columns. ${m`R`} has zeros below the diagonal.`,
+      shape: `In full QR, ${m`Q`} is square with orthonormal columns. ${m`R`} has zeros below the diagonal.`,
       applies: `Any real matrix. The solve and inverse examples need independent columns.`,
       reason: why(`the columns of ${m`A`} are dependent`, chart([
         ["Three columns in two dimensions", tableMatrix("", "A", [[1, 0, 1], [0, 1, 1]])],
@@ -652,14 +686,8 @@ const decompositionLesson = (() => {
         [m`Q`, `Start with ${m`q_1=\dfrac{u}{\lVert u\rVert}`}. Complete to an orthonormal basis.`],
         [m`R`, m`e_1\lVert u\rVert v^{\mathsf T}`],
       ]),
-      method: "Use reflections to make zeros",
-      steps: stepList(
-        `Start with ${m`R=A`} and ${m`Q=I_m`}. At step ${m`k`}, take ${m`x`} from column ${m`k`} of ${m`R`}, starting at row ${m`k`}. Skip the step if ${m`x=0`}.`,
-        `Choose ${m`s=1`} if ${m`x_1\ge 0`}, or ${m`s=-1`} otherwise. Set ${m`w=x+s\lVert x\rVert e_1`}. Use this reflection on rows ${m`k`} and below. It leaves earlier coordinates alone.` +
-          mathLine(m`H=I-\frac{2ww^{\mathsf T}}{w^{\mathsf T}w}`),
-        `Multiply ${m`R`} by the reflection on the left and ${m`Q`} on the right. This zeros the entries below ${m`R_{kk}`}. Repeat through column ${m`\min(m,n)`}.`
-      ),
-      demo: example(leastSquaresMatrix, qrOutput),
+      method: "Orthogonalize, then normalize",
+      steps: qrAlgorithm(),
       applications: [
         ["solve", "Solve a system",
           application(`${m`A=QR`} with square, invertible ${m`A`}, and a vector ${m`b`}`, `Solve ${m`Ax=b`}.`,
@@ -790,10 +818,6 @@ const decompositionLesson = (() => {
       ["Unit lower triangular", "L", [[1, 0, 0], ["ℓ₂₁", 1, 0], ["ℓ₃₁", "ℓ₃₂", 1]], "lower"],
       ["Upper trapezoidal", "U", [["u₁₁", "u₁₂"], [0, "u₂₂"], [0, 0]], "upper"],
     ],
-    qr: [
-      ["Orthogonal", "Q", general],
-      ["Upper trapezoidal", "R", [["r₁₁", "r₁₂"], [0, "r₂₂"], [0, 0]], "upper"],
-    ],
     spectral: [
       ["Orthonormal eigenvectors", "Q", general],
       ["Diagonal", "Λ", [["λ₁", 0, 0], [0, "λ₂", 0], [0, 0, "λ₃"]], "diagonal"],
@@ -812,6 +836,7 @@ const decompositionLesson = (() => {
   };
 
   function shapePreview(id) {
+    if (!shapes[id]) return "";
     return `<div class="decomp-shapes">
       ${flow(...shapes[id].map(([label, symbol, values, kind]) =>
         tableMatrix(label, symbol, values, { kind, symbolic: true })))}
