@@ -113,6 +113,7 @@ function selectedMatrix(s, key, presets) {
 
 const endBasis = (a, v) => invertible(v) ? multiply(multiply(inverse(v), a), v) : null;
 
+const customLessons = [decompositionLesson, ...linearMapLessons];
 const sections = [
   {
     id: "change-of-basis", title: "Change of Basis",
@@ -324,7 +325,7 @@ const sections = [
       };
     },
   },
-  decompositionLesson.section,
+  ...customLessons.map(lesson => lesson.section),
 ];
 
 const diagramNames = ["standard", "standard-image", "new-input", "new-image"];
@@ -1236,7 +1237,7 @@ function route() {
   document.title = `${section.title} · Linear Lab`;
   document.querySelector("#breadcrumb").innerHTML = `<span>Sections</span>${icon("right")}<strong>${section.title}</strong>`;
 
-  const reference = section === decompositionLesson.section;
+  const reference = customLessons.find(lesson => lesson.section === section);
   const panels = reference ? [] : section.id === "cayley-hamilton" ? [areaPanel, volumePanel, section] :
     section.id === "change-of-basis" ? [section, orthogonalPanel, orthogonal3DPanel] : [section];
   const exercise = section.kind === "eigen-examples";
@@ -1247,7 +1248,7 @@ function route() {
       <h1 tabindex="-1">${section.title}</h1>
       <p>${section.intro}</p>
     </div>
-    ${reference ? decompositionLesson.markup() :
+    ${reference ? reference.markup() :
       `<div class="lesson-panels">${panels.map((panel, i) => panelMarkup(panel, i === 0)).join("")}</div>`}
     <section class="card challenge" aria-labelledby="challenge-title">
       <div class="challenge-header">
@@ -1273,7 +1274,7 @@ function route() {
   bindChallenge();
   if (reference) {
     main.onclick = main.oninput = null;
-    decompositionLesson.bind(main);
+    reference.bind(main);
   } else {
     bindPlots();
     bindControls();

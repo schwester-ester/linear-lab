@@ -29,7 +29,7 @@ const decompositionLesson = (() => {
   const number = n => n === 0 ? "0" : String(Number(n.toPrecision(5))).replaceAll("-", "−");
   const clean = (a, threshold) => a.map(row => row.map(value => Math.abs(value) <= threshold ? 0 : value));
 
-  function lu(a, record) {
+  function lu(a, record = () => {}) {
     const m = a.length;
     const n = a[0].length;
     const p = eye(m), l = eye(m), u = a.map(row => [...row]);
@@ -467,6 +467,13 @@ const decompositionLesson = (() => {
         ["Closest matrix at this rank", tableMatrix("", `A_{${k}}`, best)]);
       const errors = detail(`Spectral error: <strong>${number(sigma[k] || 0)}</strong>. Frobenius error: <strong>${number(norm(sigma.slice(k)))}</strong>.`);
       return { factors, steps: chart(steps) + errors, cutoff: { k, rank } };
+    } else if (mode === "spaces") {
+      const left = transpose(u);
+      return { factors, steps: detail(`Rank ${rank}. The columns below give orthonormal bases.`) + flow(
+        basisMatrix("Column space", "R(A)", left.slice(0, rank)),
+        basisMatrix("Row space", "R(A^{\\mathsf T})", vt.slice(0, rank)),
+        basisMatrix("Null space", "N(A)", vt.slice(rank)),
+        basisMatrix("Left null space", "N(A^{\\mathsf T})", left.slice(rank))) };
     } else {
       steps.push(["Multiply the transpose by A", tableMatrix("", "A^{\\mathsf T}A", multiply(transpose(a), a))],
         ["Find the eigenvectors", tableMatrix("", "V", transpose(vt))],
@@ -964,9 +971,8 @@ const decompositionLesson = (() => {
     }
   }
 
-  function mountExample(host) {
+  function mountExample(host, demo = topics.get(host.dataset.example)[2]) {
     const id = host.dataset.example;
-    const demo = topics.get(id)[2];
     let current = examples.get(id) || freshExample(demo);
     examples.set(id, current);
     renderExample(host, demo, current);
@@ -1050,5 +1056,25 @@ const decompositionLesson = (() => {
     });
   }
 
-  return { section, markup, bind };
+  function subspaceMethods() {
+    const [, luInstructions] = topics.get("lu-spaces");
+    return `<details class="maps-disclosure"><summary>LU decomposition</summary>
+      ${luInstructions}<div class="decomp-example" data-example="subspaces-lu"></div></details>
+      <details class="maps-disclosure"><summary>Singular value decomposition (SVD)</summary>
+        ${detail(`In the full SVD ${m`A=U\\Sigma V^{\\mathsf T}`}, let ${m`r`} be the number of positive singular values. Read the bases from the columns of ${m`U`} and ${m`V`}.`)}
+        ${formulaTable([
+          ["Column space", `First ${m`r`} columns of ${m`U`}`],
+          ["Row space", `First ${m`r`} columns of ${m`V`}`],
+          ["Null space", `Remaining columns of ${m`V`}`],
+          ["Left null space", `Remaining columns of ${m`U`}`],
+        ])}
+        <div class="decomp-example" data-example="subspaces-svd"></div></details>`;
+  }
+
+  function bindSubspaceMethods(root, matrix) {
+    mountExample(root.querySelector('[data-example="subspaces-lu"]'), example(matrix, luOutput, "spaces"));
+    mountExample(root.querySelector('[data-example="subspaces-svd"]'), example(matrix, svdOutput, "spaces"));
+  }
+
+  return { section, markup, bind, subspaceMethods, bindSubspaceMethods, rank: a => lu(a).pivots.length };
 })();
