@@ -1072,7 +1072,7 @@ const decompositionLesson = (() => {
     return `<details class="maps-disclosure"><summary>LU decomposition</summary>
       ${luInstructions}${exampleDisclosure("subspaces-lu")}</details>
       <details class="maps-disclosure"><summary>Singular value decomposition (SVD)</summary>
-        ${detail(`In the full SVD ${m`A=U\\Sigma V^{\\mathsf T}`}, let ${m`r`} be the number of positive singular values. Read the bases from the columns of ${m`U`} and ${m`V`}.`)}
+        ${detail(`In the full SVD ${m`A=U\Sigma V^{\mathsf T}`}, let ${m`r`} be the number of positive singular values. Read the bases from the columns of ${m`U`} and ${m`V`}.`)}
         ${formulaTable([
           ["Column space", `First ${m`r`} columns of ${m`U`}`],
           ["Row space", `First ${m`r`} columns of ${m`V`}`],
