@@ -511,6 +511,12 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
 .pca-explorer figcaption { justify-content: flex-start; }
 .pca-direction { display: grid; gap: 11px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbff; }
 .pca-direction .maps-actions { gap: 6px; }
+.pca-score-strip { width: 100%; height: auto; }
+.pca-score-strip text { fill: var(--muted); font: 700 15px var(--display); }
+.pca-score-strip circle { fill: var(--teal); }
+.pca-score-axis, .pca-score-distance { fill: none; stroke-width: 2; }
+.pca-score-axis { stroke: #9aa6c3; }
+.pca-score-distance { stroke: var(--teal); }
 .pca-variance { display: grid; gap: 7px; font-size: 12px; color: var(--muted); }
 .pca-variance > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; }
 .pca-variance-track { grid-column: 1 / -1; height: 5px; overflow: hidden; border-radius: 5px; background: #e8ebf6; }
