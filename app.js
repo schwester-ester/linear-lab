@@ -113,7 +113,7 @@ function selectedMatrix(s, key, presets) {
 
 const endBasis = (a, v) => invertible(v) ? multiply(multiply(inverse(v), a), v) : null;
 
-const customLessons = [decompositionLesson, ...linearMapLessons];
+const customLessons = [decompositionLesson, ...linearMapLessons, pcaLesson];
 const sections = [
   {
     id: "change-of-basis", title: "Change of Basis",
@@ -732,9 +732,9 @@ function graph({ width = singleWidth, height = singleHeight, unit: lockedUnit, a
       parts.push(`<polyline points="${points.map(p => pixel(p).join(",")).join(" ")}" fill="${fill}" stroke="${color}" stroke-width="2" stroke-linejoin="round" ${dashed ? 'stroke-dasharray="5 5"' : ""}/>`);
       if (dots) points.forEach(p => parts.push(circle(p, 3, `fill="${color}"`)));
     },
-    point(p, color, text) {
-      parts.push(circle(p, 5, `fill="${color}"`));
-      parts.push(label(p, text, `class="vector-label" fill="${color}"`, 9, -10));
+    point(p, color, text, radius = 5) {
+      parts.push(circle(p, radius, `fill="${color}"`));
+      if (text) parts.push(label(p, text, `class="vector-label" fill="${color}"`, 9, -10));
     },
     render() {
       return [...grid(), ...parts].join("");

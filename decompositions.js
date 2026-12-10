@@ -152,6 +152,11 @@ const decompositionLesson = (() => {
     return { u: transpose(left), s, vt: right, sigma, rank };
   }
 
+  function centerColumns(a) {
+    const means = transpose(a).map(column => column.reduce((sum, value) => sum + value, 0) / a.length);
+    return a.map(row => row.map((value, j) => value - means[j]));
+  }
+
   function tableMatrix(label, symbol, a, { kind = "", edit = "", symbolic = false, highlight = [], rows = [], rowPrefix = Infinity, multiplier, cutoff } = {}) {
     const threshold = symbolic ? 0 : 1e-12 * magnitude(a);
     const show = value => symbolic ? value : number(!edit && Math.abs(value) <= threshold ? 0 : value);
@@ -440,11 +445,7 @@ const decompositionLesson = (() => {
   }
 
   function svdOutput(a, mode, requestedRank = 1) {
-    let matrix = a;
-    if (mode === "pca") {
-      const means = transpose(a).map(column => column.reduce((sum, value) => sum + value, 0) / a.length);
-      matrix = a.map(row => row.map((value, j) => value - means[j]));
-    }
+    const matrix = mode === "pca" ? centerColumns(a) : a;
     const { u, s, vt, sigma, rank } = twoColumnSvd(matrix);
     const factors = [tableMatrix("", "U", u), tableMatrix("", "\\Sigma", s, { kind: "diagonal" }), tableMatrix("", "V^{\\mathsf T}", vt)];
     const steps = [["Start with A", tableMatrix("", "A", a)]];
@@ -1087,5 +1088,6 @@ const decompositionLesson = (() => {
     bindExampleDisclosure(root.querySelector('[data-example="subspaces-svd"]'), example(matrix, svdOutput, "spaces"));
   }
 
-  return { section, markup, bind, subspaceMethods, bindSubspaceMethods, rank: a => lu(a).pivots.length };
+  return { section, markup, bind, subspaceMethods, bindSubspaceMethods, centerColumns, twoColumnSvd, tableMatrix, tex,
+    rank: a => lu(a).pivots.length };
 })();

@@ -505,7 +505,25 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
 .maps-subspace-key > div { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; font-size: 13px; }
 .maps-blue, .maps-blue .decomp-math { color: var(--blue); }
 .maps-green, .maps-green .decomp-math { color: var(--teal); }
+.pca-explorer { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pca-explorer figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.pca-explorer .plot { aspect-ratio: 440 / 310; min-height: 0; }
+.pca-explorer figcaption { justify-content: flex-start; }
+.pca-direction { display: grid; gap: 11px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbff; }
+.pca-direction .maps-actions { gap: 6px; }
+.pca-variance { display: grid; gap: 7px; font-size: 12px; color: var(--muted); }
+.pca-variance > div { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; }
+.pca-variance-track { grid-column: 1 / -1; height: 5px; overflow: hidden; border-radius: 5px; background: #e8ebf6; }
+.pca-variance-track span { display: block; height: 100%; }
+.pca-editors, .pca-factors { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.pca-editors form { display: grid; justify-items: start; min-width: 0; gap: 6px; }
+.pca-equals { align-self: start; margin-top: 43px; color: var(--blue); font-weight: 800; }
+.pca-editors .decomp-matrix.editable { grid-template-columns: repeat(2, 62px); }
+.pca-editors .decomp-matrix input { font-size: 11px; }
+.pca-body .decomp-error { margin: 0; color: #93440a; }
+.pca-body .decomp-error:empty { display: none; }
 @media (max-width: 640px) {
+  .pca-explorer { grid-template-columns: minmax(0, 1fr); }
   .maps-body { padding-inline: 12px; }
   .maps-pair { grid-template-columns: minmax(0, 1fr); }
   .maps-arrows { display: flex; align-items: center; justify-content: center; gap: 15px; padding: 5px; }
