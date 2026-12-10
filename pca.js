@@ -5,7 +5,7 @@ const pcaLesson = (() => {
   const m = (strings, ...values) => tex(String.raw(strings, ...values));
   const section = {
     id: "principal-component-analysis", title: "Principal Component Analysis",
-    intro: "Find the direction in which four students’ test grades spread out most.",
+    intro: "Find the direction in which five students’ quiz grades spread out most.",
     question: "A centered data matrix has five observations and singular values 6 and 2. What is the sample variance along the first principal component?",
     answer: n => n === 9,
     hint: "Square the larger singular value and divide by the number of observations minus one.",
@@ -13,11 +13,13 @@ const pcaLesson = (() => {
     solution: "9. The first principal component has sample variance 6² / (5 − 1) = 9.",
   };
 
-  const example = [[-3, -2], [-2, -3], [2, 3], [3, 2]];
+  const quizMeans = [82, 88];
+  const example = [[-7, -5], [-3, -3], [1, -2], [3, 3], [6, 7]];
+  const startingAngle = 20;
   const inputLimit = 1e6;
   const matrixText = value => Number(value.toPrecision(6));
   let data = example;
-  let angle = 0;
+  let angle = startingAngle;
 
   function markup() {
     return `<section class="card lab" aria-labelledby="pca-lab-title">
@@ -26,25 +28,27 @@ const pcaLesson = (() => {
         <button class="text-button" type="button" data-pca-reset>${icon("reset")} Reset example</button>
       </div>
       <div class="maps-body pca-body">
-        <p>Each row of ${m`A`} is a student (one blue dot), and each column is a test. The axes show grades minus the test averages. In the starting example, S1 scored 79 and 86. Subtracting the averages of 82 and 88 gives ${m`(-3,-2)`}.</p>
+        <p>Each blue dot is a student’s two quiz grades. The dashed lines mark the quiz averages. Matrix ${m`A`} stores each grade’s difference from its quiz average.</p>
         <div class="pca-explorer">
           <figure class="plot-cell">
-            <svg class="plot" viewBox="0 0 440 310" role="img" aria-label="Students’ centered Test 1 and Test 2 grades, their projections, and the first principal direction" data-pca-plot></svg>
+            <svg class="plot" viewBox="0 0 440 310" role="img" aria-label="Five students’ quiz grades, the quiz average lines, the trial line, and the first principal direction" data-pca-plot></svg>
             <figcaption class="plot-caption legend">
               <span><i style="--swatch:var(--blue)"></i>Students</span>
-              <span><i style="--swatch:var(--teal)"></i>Projected scores</span>
+              <span><i style="--swatch:var(--teal)"></i>Trial line and projections</span>
               <span><i style="--swatch:var(--violet)"></i>First principal direction</span>
             </figcaption>
+            <p class="pca-association" data-pca-association></p>
           </figure>
           <div class="pca-direction">
             <label class="control"><span>Trial direction <output for="pca-angle"></output></span>
-              <input id="pca-angle" type="range" min="0" max="180" step="any" value="0">
+              <input id="pca-angle" type="range" min="0" max="180" step="any" value="${startingAngle}">
             </label>
             <div class="maps-actions">
               <button type="button" class="text-button" data-pca-component="0">Align with PC1</button>
               <button type="button" class="text-button" data-pca-component="1">Align with PC2</button>
             </div>
-            <p>The green dots are the students’ projections onto the trial line. The purple arrow ${m`v_1`} points along the line where those projections have the greatest variance.</p>
+            <p>The <strong>trial line</strong> passes through the intersection of the average lines and points in the direction ${m`v`} you choose. The green dots show the students’ projections onto it. The purple arrow ${m`v_1`} shows the direction of greatest variance.</p>
+            <p>When both entries of ${m`v`} are positive, moving along the trial line increases both grades. If ${m`v_1`} points that way and the students cluster near its line, above-average Quiz 1 grades tend to go with above-average Quiz 2 grades.</p>
             <svg class="pca-score-strip" viewBox="0 0 440 86" role="img" data-pca-scores></svg>
             <p><strong>Sample variance</strong> = sum of squared scores ÷ ${m`(n-1)`}, where ${m`n`} is the number of students.</p>
             <div class="pca-variance" data-pca-variance aria-live="polite"></div>
@@ -68,7 +72,7 @@ const pcaLesson = (() => {
   }
 
   function drawPlot(svg, direction, pc1, scores, radius) {
-    const g = graph({ width: 440, height: 310, axisLabels: ["Test 1 − mean", "Test 2 − mean"] });
+    const g = graph({ width: 440, height: 310, axisLabels: ["Quiz 1 grade", "Quiz 2 grade"], tickOffsets: quizMeans });
     g.fit([[radius, radius]]);
     const along = (vector, distance) => vector.map(value => value * distance);
     const lineEnd = 146 / g.unit;
@@ -76,10 +80,13 @@ const pcaLesson = (() => {
     g.path([along(pc1, -lineEnd), along(pc1, lineEnd)], violet, { dashed: true });
     const projections = scores.map(score => along(direction, score));
     data.forEach((point, i) => g.path([point, projections[i]], "#a1abc2", { dashed: true }));
-    g.arrow(along(pc1, 70 / g.unit), violet, "v₁", null, null, 4);
+    g.arrow(along(pc1, 86 / g.unit), violet, "v₁", null, null, 4);
     data.forEach((point, i) => g.point(point, blue, "S" + (i + 1)));
     projections.forEach(point => g.point(point, teal, "", 3.5));
-    svg.innerHTML = g.render();
+    svg.innerHTML = `<rect class="pca-above-both" x="220" y="0" width="220" height="155"/>
+      ${g.render()}
+      <text class="pca-average-label" x="227" y="33">Quiz 1 average: ${quizMeans[0]}</text>
+      <text class="pca-average-label" x="8" y="146">Quiz 2 average: ${quizMeans[1]}</text>`;
   }
 
   function drawScores(svg, scores, radius) {
@@ -98,6 +105,7 @@ const pcaLesson = (() => {
   function bind(root) {
     const svg = root.querySelector("[data-pca-plot]");
     const scoreStrip = root.querySelector("[data-pca-scores]");
+    const association = root.querySelector("[data-pca-association]");
     const slider = root.querySelector("#pca-angle");
     const angleOutput = root.querySelector("output[for=pca-angle]");
     const variance = root.querySelector("[data-pca-variance]");
@@ -119,6 +127,11 @@ const pcaLesson = (() => {
       const radius = Math.max(...data.map(point => Math.hypot(...point)));
       drawPlot(svg, direction, pc1, scores, radius);
       drawScores(scoreStrip, scores, radius);
+      const aboveQuiz1 = data.filter(([x]) => x > 0);
+      const aboveBoth = aboveQuiz1.filter(([, y]) => y > 0).length;
+      association.textContent = aboveQuiz1.length ?
+        `${aboveBoth} of the ${aboveQuiz1.length} students above average on Quiz 1 also scored above average on Quiz 2 (shaded).` :
+        "No students scored above average on Quiz 1.";
       const row = (label, value, color) => `<div><span>${label}</span><strong>${fmt(value)}</strong>
         <div class="pca-variance-track" aria-hidden="true"><span style="width:${maximum ? Math.min(100, 100 * value / maximum) : 0}%;background:${color}"></span></div></div>`;
       variance.innerHTML = row("Trial sample variance", trial, teal) + row("PC1 sample variance", maximum, violet);
@@ -183,7 +196,7 @@ const pcaLesson = (() => {
     }));
     root.querySelector("[data-pca-reset]").addEventListener("click", () => {
       data = example;
-      angle = 0;
+      angle = startingAngle;
       status.textContent = "";
       refresh();
     });

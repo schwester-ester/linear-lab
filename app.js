@@ -620,7 +620,7 @@ const equation = (label, content) => `<div class="matrix-card accent"><div class
 const note = (content, warning = false) => `<p class="inspector-note${warning ? " warning" : ""}">${content}</p>`;
 
 
-function graph({ width = singleWidth, height = singleHeight, unit: lockedUnit, axes = true, gridLines = true, gridDivisions = 3.5, axisLabels } = {}) {
+function graph({ width = singleWidth, height = singleHeight, unit: lockedUnit, axes = true, gridLines = true, gridDivisions = 3.5, axisLabels, tickOffsets } = {}) {
   const parts = [];
   let unit = lockedUnit ?? 46;
   let viewCenter = [0, 0];
@@ -652,17 +652,17 @@ function graph({ width = singleWidth, height = singleHeight, unit: lockedUnit, a
       if (!i) continue;
       const x = i * step;
       if (gridLines) items.push(line([x, -yExtent], [x, yExtent], 'class="grid-line"'));
-      if (Math.abs(x) < xExtent * .92) items.push(label([x, 0], fmt(x), 'class="tick-label" text-anchor="middle"', 0, 14));
+      if (Math.abs(x) < xExtent * .92) items.push(label([x, 0], fmt(x + (tickOffsets?.[0] ?? 0)), 'class="tick-label" text-anchor="middle"', 0, 14));
     }
     for (let i = -Math.floor(yExtent / step); i <= Math.floor(yExtent / step); i++) {
       if (!i) continue;
       const y = i * step;
       if (gridLines) items.push(line([-xExtent, y], [xExtent, y], 'class="grid-line"'));
-      if (Math.abs(y) < yExtent * .95) items.push(label([0, y], fmt(y), 'class="tick-label" text-anchor="end"', -7, 3));
+      if (Math.abs(y) < yExtent * .95) items.push(label([0, y], fmt(y + (tickOffsets?.[1] ?? 0)), 'class="tick-label" text-anchor="end"', -7, 3));
     }
     items.push(line([-xExtent, 0], [xExtent, 0], 'class="axis"'));
     items.push(line([0, -yExtent], [0, yExtent], 'class="axis"'));
-    items.push(label([0, 0], "0", 'class="tick-label" text-anchor="end"', -7, 14));
+    if (!tickOffsets) items.push(label([0, 0], "0", 'class="tick-label" text-anchor="end"', -7, 14));
     items.push(axisLabels ? label([xExtent, 0], axisLabels[0], 'class="axis-label" text-anchor="end"', -8, -8) :
       label([xExtent, 0], "x", 'class="axis-label"', -15, -8));
     items.push(label([0, yExtent], axisLabels?.[1] ?? "y", 'class="axis-label"', 8, 15));
