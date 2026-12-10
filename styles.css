@@ -509,6 +509,11 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
 .pca-explorer figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .pca-explorer .plot { aspect-ratio: 440 / 310; min-height: 0; }
 .pca-explorer .plot .axis { stroke: #64718d; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.pca-explorer .plot .vector-label { font-size: 11px; stroke-width: 2px; }
+.pca-explorer .plot .eigen-halo { stroke: #9571ee; stroke-width: 17px; opacity: .75; }
+.pca-explorer .plot .eigenline { stroke: #7845d2; stroke-width: 2.5px; }
+.pca-pc1-label { fill: #6537b8; font: 800 17px var(--display); paint-order: stroke; stroke: white; stroke-width: 4px; }
+.pca-direction .pca-aligned { width: fit-content; padding: 2px 8px; color: #603ab2; background: #eee6ff; border-radius: 5px; font-weight: 800; }
 .pca-above-both { fill: #e6f6ef; }
 .pca-above-one { fill: #fff3e7; }
 .pca-region-label { fill: #46536f; font: 800 11px var(--display); paint-order: stroke; stroke: #fbfcff; stroke-width: 3px; }

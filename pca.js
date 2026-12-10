@@ -14,7 +14,7 @@ const pcaLesson = (() => {
   };
 
   const quizMeans = [82, 88];
-  const example = [[-7, -5], [-3, -3], [1, -2], [3, 3], [6, 7]];
+  const example = [[-7, -5], [-3, -3], [1, -2], [2, 4], [7, 6]];
   const startingAngle = 20;
   const inputLimit = 1e6;
   const matrixText = value => Number(value.toPrecision(6));
@@ -29,6 +29,7 @@ const pcaLesson = (() => {
       </div>
       <div class="maps-body pca-body">
         <p><strong>Trial line.</strong> Use the slider to choose a direction ${m`v`} for the green line through the averages. The green dots are the closest points on that line to each student’s grades. Rotate the line to compare how spread out those projections are.</p>
+        <p><strong>${m`v_1`} points in the direction where the projections are most scattered, with the largest squared distances from 0 on average.</strong></p>
         <div class="pca-explorer">
           <figure class="plot-cell">
             <svg class="plot" viewBox="0 0 440 310" role="img" aria-label="Five students’ quiz grades, the quiz average lines, the trial line, and the first principal direction" data-pca-plot></svg>
@@ -48,6 +49,7 @@ const pcaLesson = (() => {
               <button type="button" class="text-button" data-pca-component="1">Align with PC2</button>
             </div>
             <p data-pca-direction-note></p>
+            <p class="pca-aligned" data-pca-aligned role="status" hidden>Aligned with ${m`v_1`}!</p>
             <p>When the purple direction ${m`v_1`} rises to the right and students cluster near it, students to the right of the Test 1 average tend to be above the Test 2 average too.</p>
             <svg class="pca-score-strip" viewBox="0 0 440 86" role="img" data-pca-scores></svg>
             <p><strong>Sample variance</strong> = sum of squared scores ÷ ${m`(n-1)`}, where ${m`n`} is the number of students.</p>
@@ -72,22 +74,25 @@ const pcaLesson = (() => {
     </section>`;
   }
 
-  function drawPlot(svg, direction, pc1, scores, radius) {
+  function drawPlot(svg, direction, pc1, scores, radius, aligned) {
     const g = graph({ width: 440, height: 310, axisLabels: ["Test 1", "Test 2"], tickOffsets: quizMeans });
     g.fit([[radius, radius]]);
     const along = (vector, distance) => vector.map(value => value * distance);
     const lineEnd = 146 / g.unit;
+    if (aligned) g.glow(pc1);
     g.path([along(direction, -lineEnd), along(direction, lineEnd)], teal);
-    g.path([along(pc1, -lineEnd), along(pc1, lineEnd)], violet, { dashed: true });
+    if (!aligned) g.path([along(pc1, -lineEnd), along(pc1, lineEnd)], "#ada1dc", { dashed: true });
     const projections = scores.map(score => along(direction, score));
-    data.forEach((point, i) => g.path([point, projections[i]], "#a1abc2", { dashed: true }));
-    g.arrow(along(pc1, 86 / g.unit), violet, "v₁", null, null, 4);
-    g.arrow(along(direction, 62 / g.unit), teal, "v", null, null, 3, 18);
-    data.forEach((point, i) => g.point(point, blue, "S" + (i + 1)));
-    projections.forEach(point => g.point(point, teal, "", 3.5));
+    data.forEach((point, i) => g.path([point, projections[i]], "#bdc6d9", { dashed: true }));
+    if (!aligned) g.arrow(along(direction, 62 / g.unit), teal, "v", null, null, 3, 16);
+    const arrowLength = 92;
+    g.arrow(along(pc1, arrowLength / g.unit), violet, "", null, null, 5);
+    data.forEach((point, i) => g.point(point, blue, "S" + (i + 1), 4));
+    projections.forEach(point => g.point(point, teal, "", 3));
     svg.innerHTML = `<rect class="pca-above-both" x="220" y="0" width="220" height="155"/>
       <rect class="pca-above-one" x="220" y="155" width="220" height="155"/>
       ${g.render()}
+      <text class="pca-pc1-label" x="${228 + arrowLength * pc1[0]}" y="${146 - arrowLength * pc1[1]}">v₁</text>
       <text class="pca-region-label" x="428" y="31" text-anchor="end">Above both averages</text>
       <text class="pca-region-label" x="428" y="298" text-anchor="end">Above Test 1 only</text>`;
   }
@@ -110,6 +115,7 @@ const pcaLesson = (() => {
     const scoreStrip = root.querySelector("[data-pca-scores]");
     const association = root.querySelector("[data-pca-association]");
     const directionNote = root.querySelector("[data-pca-direction-note]");
+    const alignedNote = root.querySelector("[data-pca-aligned]");
     const slider = root.querySelector("#pca-angle");
     const angleOutput = root.querySelector("output[for=pca-angle]");
     const variance = root.querySelector("[data-pca-variance]");
@@ -133,7 +139,10 @@ const pcaLesson = (() => {
         "Both entries are positive, so following the green arrow moves right and up." :
         "The entries show how far the arrow moves horizontally and vertically."}`;
       const radius = Math.max(...data.map(point => Math.hypot(...point)));
-      drawPlot(svg, direction, pc1, scores, radius);
+      const alignment = Math.abs(direction[0] * pc1[0] + direction[1] * pc1[1]);
+      const aligned = maximum > 0 && alignment >= Math.cos(2 * radians);
+      alignedNote.hidden = !aligned;
+      drawPlot(svg, direction, pc1, scores, radius, aligned);
       drawScores(scoreStrip, scores, radius);
       const aboveQuiz1 = data.filter(([x]) => x > 0);
       const aboveBoth = aboveQuiz1.filter(([, y]) => y > 0).length;
