@@ -510,7 +510,8 @@ h2 { font: 800 17px/1.25 var(--display); letter-spacing: -.02em; }
 .pca-explorer .plot { aspect-ratio: 440 / 310; min-height: 0; }
 .pca-explorer .plot .axis { stroke: #64718d; stroke-width: 1.5; stroke-dasharray: 5 4; }
 .pca-above-both { fill: #e6f6ef; }
-.pca-average-label { fill: #46536f; font: 800 11px var(--display); paint-order: stroke; stroke: #fbfcff; stroke-width: 3px; }
+.pca-above-one { fill: #fff3e7; }
+.pca-region-label { fill: #46536f; font: 800 11px var(--display); paint-order: stroke; stroke: #fbfcff; stroke-width: 3px; }
 .pca-explorer figcaption { justify-content: flex-start; }
 .pca-explorer .pca-association { padding: 8px 12px; border-top: 1px solid var(--line); }
 .pca-direction { display: grid; gap: 11px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafbff; }
